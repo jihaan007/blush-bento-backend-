@@ -1,0 +1,7 @@
+User-agent: *
+Disallow: /admin.html
+Disallow: /api/
+Disallow: /feedback.html
+
+# Replace YOUR-DOMAIN.com with your real domain before launch.
+Sitemap: https://YOUR-DOMAIN.com/sitemap.xml

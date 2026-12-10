@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- After buying your domain, run the set-domain command from the README to replace YOUR-DOMAIN.com everywhere. -->
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url><loc>https://YOUR-DOMAIN.com/about.html</loc></url>
+  <url><loc>https://YOUR-DOMAIN.com/cafe-gallery.html</loc></url>
+  <url><loc>https://YOUR-DOMAIN.com/cafe.html</loc></url>
+  <url><loc>https://YOUR-DOMAIN.com/contact.html</loc></url>
+  <url><loc>https://YOUR-DOMAIN.com/gallery.html</loc></url>
+  <url><loc>https://YOUR-DOMAIN.com/</loc></url>
+  <url><loc>https://YOUR-DOMAIN.com/our-story.html</loc></url>
+  <url><loc>https://YOUR-DOMAIN.com/privacy.html</loc></url>
+  <url><loc>https://YOUR-DOMAIN.com/salon-gallery.html</loc></url>
+  <url><loc>https://YOUR-DOMAIN.com/salon.html</loc></url>
+  <url><loc>https://YOUR-DOMAIN.com/service-bridal.html</loc></url>
+  <url><loc>https://YOUR-DOMAIN.com/service-colour.html</loc></url>
+  <url><loc>https://YOUR-DOMAIN.com/service-grooming.html</loc></url>
+  <url><loc>https://YOUR-DOMAIN.com/service-hair.html</loc></url>
+  <url><loc>https://YOUR-DOMAIN.com/service-makeup.html</loc></url>
+  <url><loc>https://YOUR-DOMAIN.com/service-skin.html</loc></url>
+  <url><loc>https://YOUR-DOMAIN.com/services.html</loc></url>
+  <url><loc>https://YOUR-DOMAIN.com/terms.html</loc></url>
+</urlset>
