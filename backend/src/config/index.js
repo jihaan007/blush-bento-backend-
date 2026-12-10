@@ -19,9 +19,10 @@ if (adminPassword && (adminPassword.length < 10 || WEAK.includes(adminPassword.t
   if (production) { console.error('FATAL: ' + msg); process.exit(1); }
   console.warn('WARNING: ' + msg);
 }
-const supabaseUrl = (E.SUPABASE_URL || '').replace(/\/+$/, '');
-const supabaseAnonKey = E.SUPABASE_ANON_KEY || '';
-const supabaseServiceRoleKey = E.SUPABASE_SERVICE_ROLE_KEY || '';
+const isPlaceholder = v => !v || /YOUR[-_]/i.test(v);
+const supabaseUrl = isPlaceholder(E.SUPABASE_URL) ? '' : E.SUPABASE_URL.replace(/\/+$/, '');
+const supabaseAnonKey = isPlaceholder(E.SUPABASE_ANON_KEY) ? '' : E.SUPABASE_ANON_KEY;
+const supabaseServiceRoleKey = isPlaceholder(E.SUPABASE_SERVICE_ROLE_KEY) ? '' : E.SUPABASE_SERVICE_ROLE_KEY;
 const corsOrigins = (E.CORS_ORIGIN || '').split(',').map(s => s.trim().replace(/\/+$/, '')).filter(Boolean);
 module.exports = {
   root: ROOT,
