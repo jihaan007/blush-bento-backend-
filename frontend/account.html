@@ -1,0 +1,248 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<meta name="copyright" content="© 2026 BLUSH Unisex Salon &amp; Bento Brew Café. All rights reserved."/>
+<title>My Bookings &amp; Invoices | BLUSH Unisex Salon &amp; Bento Brew Café, Navsari</title>
+<meta name="description" content="Sign in or create an account to track your BLUSH Salon &amp; Bento Brew Café bookings and view payment invoices."/>
+<meta name="robots" content="noindex"/>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="css/style.css"/>
+<link rel="icon" type="image/x-icon" href="images/favicons/blush.ico"/>
+<link rel="icon" type="image/png" sizes="32x32" href="images/favicons/blush-32.png"/>
+<link rel="icon" type="image/png" sizes="16x16" href="images/favicons/blush-16.png"/>
+<link rel="apple-touch-icon" href="images/favicons/blush-180.png"/>
+<style>
+.acct-card{background:#fff;border:1px solid rgba(33,28,24,.12);border-radius:16px;padding:34px 30px;box-shadow:0 10px 30px rgba(0,0,0,.04)}
+.acct-tabs{display:flex;gap:8px;margin-bottom:26px;border-bottom:1px solid rgba(33,28,24,.12);padding-bottom:14px}
+.acct-tab{background:transparent;border:1px solid rgba(33,28,24,.18);padding:10px 20px;border-radius:999px;font-size:12px;font-weight:600;letter-spacing:.08em;text-transform:uppercase;cursor:pointer;color:var(--ink)}
+.acct-tab.active{background:#0D0D0D;color:#fff;border-color:#0D0D0D}
+.pw-wrap{position:relative}
+.pw-toggle{position:absolute;right:12px;top:50%;transform:translateY(-50%);background:none;border:0;font-size:10px;font-weight:700;letter-spacing:.12em;color:var(--ink-soft);cursor:pointer}
+.acct-head{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:16px;padding-bottom:22px;border-bottom:1px solid rgba(33,28,24,.12);margin-bottom:24px}
+.acct-head-actions{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.acct-filters{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:22px}
+.acct-booking-card{background:#fff;border:1px solid rgba(33,28,24,.12);border-radius:14px;padding:22px 24px;margin-bottom:16px}
+.acct-booking-top{display:flex;flex-wrap:wrap;justify-content:space-between;gap:14px;align-items:flex-start}
+.acct-area{display:inline-block;font-size:10px;font-weight:700;letter-spacing:.14em;text-transform:uppercase;padding:4px 10px;border-radius:999px;margin-bottom:8px}
+.acct-area.salon{background:#E9CFC7;color:#211C18}
+.acct-area.cafe{background:#EAD9C4;color:#3B2A22}
+.acct-booking-top h3{font-size:1.2rem;margin:0}
+.acct-when{font-size:.9rem;color:var(--ink-soft);margin-top:4px}
+.acct-badges{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.status-pill,.pay-pill{font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;padding:5px 12px;border-radius:999px;display:inline-block}
+.st-pending{background:#fff4d6;color:#7a5600}
+.st-confirmed{background:#ddf3e4;color:#176032}
+.st-completed{background:#e6ecf8;color:#1e448a}
+.st-cancelled{background:#fbe4e4;color:#8c2222}
+.pay-unpaid{background:#f3efe9;color:#6b6259}
+.pay-paid{background:#ddf3e4;color:#176032}
+.pay-refunded{background:#fbe4e4;color:#8c2222}
+.acct-note{font-size:.85rem;color:var(--ink-soft);margin-top:10px;padding-top:10px;border-top:1px dashed rgba(33,28,24,.1)}
+.acct-booking-foot{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-top:16px;padding-top:14px;border-top:1px solid rgba(33,28,24,.08)}
+.acct-inv-meta{display:flex;flex-wrap:wrap;gap:18px;font-size:.88rem;color:var(--ink-soft)}
+.acct-inv-meta strong{color:var(--ink)}
+.acct-actions{display:flex;gap:10px;align-items:center}
+.acct-sm{padding:9px 18px!important;font-size:11px!important}
+.acct-cancel{background:transparent;border:1px solid rgba(179,64,58,.4);color:#b3403a;padding:8px 14px;border-radius:999px;font-size:11px;font-weight:600;letter-spacing:.06em;text-transform:uppercase;cursor:pointer}
+.empty-card{background:#fff;border:1px solid rgba(33,28,24,.12);border-radius:14px;padding:40px 24px;text-align:center}
+.empty-msg{text-align:center;color:var(--ink-soft);padding:32px 0}
+.inv-modal-box{max-width:680px!important;width:95%!important;text-align:left!important;max-height:90vh;overflow:auto}
+.inv-sheet{color:#211C18;font-size:.92rem}
+.inv-head{display:flex;flex-wrap:wrap;justify-content:space-between;gap:16px;padding-bottom:18px;border-bottom:2px solid #211C18}
+.inv-brand{font-family:var(--font-serif,Georgia,serif);font-size:1.7rem;letter-spacing:.12em}
+.inv-sub{font-weight:600;margin-top:4px}
+.inv-addr{font-size:.78rem;color:#6b6259;max-width:280px;line-height:1.45}
+.inv-meta-right{text-align:right}
+.inv-meta-right h2{font-size:1.3rem;letter-spacing:.12em;margin-bottom:4px}
+.inv-billto{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:18px;margin:20px 0}
+.inv-lbl{display:block;font-size:.7rem;text-transform:uppercase;letter-spacing:.14em;color:#6b6259;margin-bottom:4px}
+.inv-table{width:100%;border-collapse:collapse;margin:16px 0}
+.inv-table th,.inv-table td{padding:11px 8px;border-bottom:1px solid rgba(33,28,24,.12);text-align:left}
+.inv-table th{font-size:.72rem;text-transform:uppercase;letter-spacing:.1em;color:#6b6259}
+.inv-table tfoot td{border-top:2px solid #211C18;border-bottom:0;font-size:1rem;padding-top:14px}
+.inv-foot{margin-top:18px;padding-top:14px;border-top:1px dashed rgba(33,28,24,.18);font-size:.82rem;color:#6b6259}
+.inv-thanks{margin-top:6px;color:#211C18;font-weight:500}
+@media print{
+  body>*:not(#invoiceModal){display:none!important}
+  #invoiceModal{position:static!important;background:#fff!important;padding:0!important;display:block!important;opacity:1!important;visibility:visible!important}
+  .inv-modal-box{box-shadow:none!important;border:0!important;max-width:100%!important;max-height:none!important;padding:0!important}
+  .inv-no-print{display:none!important}
+}
+</style>
+</head>
+<body>
+
+<div class="site-loader" role="status" aria-label="Loading">
+  <div class="site-loader-inner">
+    <img src="images/logos/blush-logo-white.png" alt="BLUSH Unisex Salon" class="site-loader-logo"/>
+    <span class="site-loader-line"></span>
+  </div>
+</div>
+
+<header class="site-header">
+  <div class="container header-inner">
+    <div class="logo-stack">
+      <a href="index.html" class="logo-link" aria-label="Home">
+        <img src="images/logos/blush-logo-white.png" alt="BLUSH Unisex Salon logo" class="logo-img"/>
+      </a>
+      <span class="header-loc">Navsari, Gujarat &middot; India</span>
+    </div>
+    <div class="header-right">
+      <nav class="main-nav"><a href="index.html">Home</a>
+<a href="salon.html">Salon</a>
+<a href="cafe.html">Café</a>
+<a href="about.html">About</a>
+<a href="services.html">Services</a>
+<a href="gallery.html">Gallery</a>
+<a href="our-story.html">Our Story</a>
+<a href="contact.html">Contact</a>
+<a href="account.html" class="active">My Bookings</a></nav>
+      <a href="contact.html" class="btn btn-ghost btn-ghost-on-dark hide-mob" style="border:1px solid currentColor;padding:10px 20px;font-size:10px;"><span>Book Appointment</span></a>
+      <button class="burger" aria-label="Open Menu"><span></span><span></span><span></span></button>
+    </div>
+  </div>
+</header>
+<div class="mobile-nav">
+  <div class="close-x">CLOSE ✕</div>
+  <a href="index.html">Home</a>
+  <a href="salon.html">Salon</a>
+  <a href="cafe.html">Café</a>
+  <a href="about.html">About</a>
+  <a href="services.html">Services</a>
+  <a href="gallery.html">Gallery</a>
+  <a href="our-story.html">Our Story</a>
+  <a href="contact.html">Contact</a>
+  <a href="account.html">My Bookings</a>
+</div>
+
+<section class="page-hero" style="height:38vh;min-height:260px;">
+  <img src="images/salon-photos/salon-01.jpg" alt="BLUSH Customer Portal"/>
+  <div class="container page-hero-inner">
+    <div class="breadcrumb"><a href="index.html">Home</a> / My Bookings &amp; Invoices</div>
+    <h1>Customer Portal</h1>
+  </div>
+</section>
+
+<section class="sect">
+  <div class="container" style="max-width:780px;">
+
+    <!-- Auth view (Sign In / Sign Up) -->
+    <div id="auth-view" class="acct-card" style="max-width:520px;margin:0 auto;">
+      <div class="acct-tabs">
+        <button type="button" class="acct-tab active" data-auth-tab="login">Sign In</button>
+        <button type="button" class="acct-tab" data-auth-tab="signup">Create Account</button>
+      </div>
+
+      <form id="login-form" novalidate>
+        <div class="field"><input type="text" name="user" required autocomplete="username"/><label>Email or Username</label></div>
+        <div class="field pw-wrap"><input type="password" name="pass" required autocomplete="current-password"/><label>Password</label><button type="button" class="pw-toggle" data-pw-toggle>SHOW</button></div>
+        <button class="btn btn-dark" type="submit" style="width:100%;justify-content:center;margin-top:8px;">Sign In</button>
+      </form>
+
+      <form id="signup-form" style="display:none;" novalidate>
+        <div class="field"><input type="text" name="name" required autocomplete="name"/><label>Full Name</label></div>
+        <div class="field"><input type="email" name="email" required autocomplete="email"/><label>Email Address</label></div>
+        <div class="field"><input type="tel" name="phone" required autocomplete="tel"/><label>Phone Number</label></div>
+        <div class="field pw-wrap"><input type="password" name="password" required minlength="8" autocomplete="new-password"/><label>Password (8+ characters)</label><button type="button" class="pw-toggle" data-pw-toggle>SHOW</button></div>
+        <button class="btn btn-dark" type="submit" style="width:100%;justify-content:center;margin-top:8px;">Create Account</button>
+      </form>
+
+      <p id="auth-error" role="alert" style="color:#b3403a;min-height:1.4em;font-size:14px;margin-top:14px;"></p>
+    </div>
+
+    <!-- Dashboard view -->
+    <div id="dash-view" style="display:none;">
+      <div class="acct-head">
+        <div>
+          <span class="eyebrow">Signed In</span>
+          <h2 id="cust-name" style="margin-top:6px;font-size:clamp(26px,3.6vw,36px);">Welcome</h2>
+          <p id="cust-meta" style="color:var(--ink-soft);font-size:.9rem;margin-top:4px;"></p>
+        </div>
+        <div class="acct-head-actions">
+          <a href="#" data-open-book class="btn btn-dark acct-sm">New Booking</a>
+          <button type="button" id="refreshBookingsBtn" class="acct-tab" style="padding:9px 16px;">Refresh</button>
+          <button type="button" id="custLogoutBtn" class="acct-tab" style="padding:9px 16px;">Sign Out</button>
+        </div>
+      </div>
+
+      <div class="acct-filters">
+        <button type="button" class="acct-tab active" data-area-filter="all">All</button>
+        <button type="button" class="acct-tab" data-area-filter="salon">Salon</button>
+        <button type="button" class="acct-tab" data-area-filter="cafe">Café</button>
+      </div>
+
+      <div id="bookings-list"></div>
+    </div>
+
+  </div>
+</section>
+
+<footer class="footer">
+  <div class="container">
+    <div class="footer-top">
+      <div>
+        <div class="footer-logo">BLUSH</div>
+        <p class="footer-tag">Unisex Salon &amp; Makeup Studio + Bento Café<br>Beauty, artistry, coffee and conversation — together, in Navsari.</p>
+      </div>
+      <div>
+        <h5>Explore</h5>
+        <ul>
+          <li><a href="index.html">Home</a></li>
+          <li><a href="services.html">Services</a></li>
+          <li><a href="cafe.html">Café</a></li>
+          <li><a href="account.html">My Bookings</a></li>
+          <li><a href="contact.html">Contact</a></li>
+        </ul>
+      </div>
+    </div>
+    <div class="footer-bottom">
+      <span>&copy; <span class="cur-year">2026</span> BLUSH Unisex Salon &amp; Bento Brew Café. All rights reserved.</span>
+      <div class="footer-bottom-links">
+        <a href="account.html">My Bookings</a>
+        <a href="feedback.html">Feedback</a>
+        <a href="privacy.html">Privacy Policy</a>
+        <a href="terms.html">Terms &amp; Conditions</a>
+        <a href="sitemap.xml">Sitemap</a>
+      </div>
+      <button class="back-top" aria-label="Back to top">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 19V5M5 12l7-7 7 7"/></svg>
+      </button>
+    </div>
+  </div>
+</footer>
+
+<div class="modal-overlay" id="bookModal">
+  <div class="modal-box">
+    <button class="modal-close" data-close-modal>✕</button>
+    <span class="eyebrow" style="justify-content:center;">Book With Blush</span>
+    <h3 style="margin-top:18px;">What would you like to book?</h3>
+    <div class="modal-choices">
+      <a href="services.html#book" class="modal-choice">
+        <div><h4>Book Salon Appointment</h4><span>Hair · Makeup · Grooming · Bridal</span></div>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </a>
+      <a href="contact.html" class="modal-choice">
+        <div><h4>Reserve a Café Table</h4><span>Coffee · Bento · Desserts</span></div>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+      </a>
+    </div>
+  </div>
+</div>
+
+<div class="modal-overlay" id="invoiceModal">
+  <div class="modal-box inv-modal-box">
+    <button class="modal-close inv-no-print" id="closeInvoiceBtn">✕</button>
+    <div id="invoiceBody"></div>
+    <div class="inv-no-print" style="margin-top:20px;display:flex;justify-content:flex-end;gap:10px;">
+      <button type="button" id="printInvoiceBtn" class="btn btn-dark acct-sm">Print / Save PDF</button>
+    </div>
+  </div>
+</div>
+
+<script src="js/config.js"></script>
+<script src="js/main.js"></script>
+<script src="js/account.js"></script>
+</body>
+</html>

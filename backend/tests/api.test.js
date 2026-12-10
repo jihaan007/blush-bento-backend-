@@ -1,0 +1,259 @@
+// Run: npm test  (temp data dir; never touches your real data)
+const os = require('os'), fs = require('fs'), path = require('path');
+process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'bb-'));
+process.env.DATA_DRIVER = 'file';
+process.env.ADMIN_PASSWORD = 'test-pass-123'; process.env.ADMIN_USER = 'admin';
+process.env.CORS_ORIGIN = 'https://blushbento.test';
+// Tests must NEVER send real email/SMS or hit external Supabase, even if a real .env exists: empty values stop the .env loader from filling them in.
+for (const k of ['SMTP_HOST', 'SMTP_USER', 'SMTP_PASS', 'OWNER_EMAIL', 'TWILIO_SID', 'TWILIO_TOKEN', 'SUPABASE_URL', 'SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY']) process.env[k] = '';
+const { test, before, after } = require('node:test');
+const assert = require('node:assert');
+const app = require('../src/app');
+let srv, B, cookie = '', staff = '';
+const call = (m, p, body, c = cookie) => fetch(B + p, { method: m, headers: { 'Content-Type': 'application/json', ...(c ? { Cookie: c } : {}) }, body: body ? JSON.stringify(body) : undefined });
+const J = async r => r.json();
+const log = () => { try { return fs.readFileSync(path.join(process.env.DATA_DIR, 'outbox.log'), 'utf8'); } catch { return ''; } };
+const wait = ms => new Promise(r => setTimeout(r, ms));
+const future = n => require('../src/utils/time').addDays(n);
+before(() => new Promise(r => { srv = app.listen(0, () => { B = 'http://localhost:' + srv.address().port; r(); }); }));
+after(() => srv.close());
+
+test('public data + anonymous admin blocked', async () => {
+  assert.ok((await J(await call('GET', '/api/menu'))).length > 0);
+  assert.equal((await call('GET', '/api/admin/bookings')).status, 401);
+});
+test('login (username) works, wrong password rejected', async () => {
+  assert.equal((await call('POST', '/api/login', { user: 'admin', pass: 'nope' })).status, 401);
+  const r = await call('POST', '/api/login', { user: 'admin', pass: 'test-pass-123' });
+  assert.equal(r.status, 200); cookie = r.headers.get('set-cookie').split(';')[0];
+});
+test('salon booking + café reservation saved with area, customers emailed', async () => {
+  assert.equal((await call('POST', '/api/bookings', { area: 'salon', name: 'A' })).status, 400);
+  assert.equal((await call('POST', '/api/bookings', { area: 'salon', name: 'Riya', phone: '9999999999', email: 'riya@example.com', service: 'Hair', date: future(3), time: '11:00' })).status, 200);
+  assert.equal((await call('POST', '/api/public', { name: 'Amit', phone: '8888888888', email: 'amit@example.com', service: 'Café Reservation', guests: 4, date: future(4), time: '19:00' })).status, 200);
+  await wait(300);
+  const all = await J(await call('GET', '/api/admin/bookings'));
+  assert.equal(all.filter(b => b.area === 'salon').length, 1); assert.equal(all.filter(b => b.area === 'cafe').length, 1);
+  assert.equal((await J(await call('GET', '/api/admin/bookings?area=cafe'))).length, 1);
+  assert.match(log(), /riya@example.com/); assert.match(log(), /amit@example.com/);
+});
+test('past dates rejected; blackout blocks booking; waitlist works', async () => {
+  assert.equal((await call('POST', '/api/bookings', { area: 'cafe', name: 'X', phone: '9000000001', date: '2020-01-01' })).status, 400);
+  const d = future(10);
+  assert.equal((await call('POST', '/api/admin/blackouts', { area: 'cafe', date: d, reason: 'Diwali' })).status, 200);
+  const r = await call('POST', '/api/bookings', { area: 'cafe', name: 'X', phone: '9000000001', date: d, time: '19:00' });
+  assert.equal(r.status, 409); assert.equal((await J(r)).blackout, true);
+  assert.equal((await call('POST', '/api/bookings', { area: 'salon', name: 'X', phone: '9000000001', date: d })).status, 200); // café-only blackout
+  assert.equal((await call('POST', '/api/waitlist', { area: 'cafe', name: 'Neha', phone: '9000000005', email: 'neha@example.com', date: d, time: '19:00', guests: 2 })).status, 200);
+  const w = (await J(await call('GET', '/api/admin/waitlist?area=cafe')))[0];
+  assert.equal((await call('POST', `/api/admin/waitlist/${w.id}/notify`, {})).status, 200);
+  assert.equal((await J(await call('GET', '/api/admin/waitlist')))[0].status, 'notified');
+});
+test('status change emails customer; manual email actions; track lookup', async () => {
+  const b = (await J(await call('GET', '/api/admin/bookings?area=salon'))).find(x => x.name === 'Riya');
+  await call('PATCH', '/api/admin/bookings/' + b.id, { status: 'confirmed' }); await wait(300);
+  assert.match(log(), /confirmed/);
+  assert.equal((await call('POST', `/api/admin/bookings/${b.id}/email`, { type: 'feedback-request' })).status, 200);
+  assert.equal((await call('POST', `/api/admin/bookings/${b.id}/email`, { type: 'bogus' })).status, 400);
+  const t = await J(await call('GET', '/api/bookings/lookup?email=riya@example.com', null, ''));
+  assert.equal(t.count, 1); assert.equal(t.bookings[0].status, 'confirmed'); assert.equal(t.bookings[0].email, undefined);
+  assert.equal((await call('GET', '/api/bookings/lookup', null, '')).status, 400);
+});
+test('contact message + reply, feedback + featured, stats, summary', async () => {
+  assert.equal((await call('POST', '/api/contact', { area: 'cafe', name: 'Sam', email: 'sam@example.com', subject: 'Hi', message: 'Do you do catering?' }, '')).status, 200);
+  const m = (await J(await call('GET', '/api/admin/messages?area=cafe')))[0];
+  assert.equal((await call('POST', `/api/admin/messages/${m.id}/reply`, { reply: 'Yes we do!' })).status, 200);
+  assert.equal((await J(await call('GET', '/api/admin/messages')))[0].status, 'replied');
+  assert.equal((await call('POST', '/api/feedback', { area: 'salon', name: 'Riya', email: 'riya@example.com', rating: 5, comment: 'Great' }, '')).status, 200);
+  assert.equal((await call('POST', '/api/feedback', { name: 'Riya', email: 'r@x.com', rating: 9 }, '')).status, 400);
+  const f = (await J(await call('GET', '/api/admin/feedback?area=salon')))[0];
+  assert.equal((await J(await call('PATCH', '/api/admin/feedback/' + f.id, { isFeatured: true }))).isFeatured, true);
+  const s = await J(await call('GET', `/api/admin/stats?area=cafe&range=month&anchor=${future(4)}`));
+  assert.equal(s.area, 'cafe'); assert.ok(s.total >= 1); assert.equal((await J(await call('GET', '/api/admin/summary?area=salon'))).newMessages, 0);
+});
+test('staff role: can manage, cannot delete or manage users', async () => {
+  assert.equal((await call('POST', '/api/admin/users', { name: 'Sita', username: 'sita', password: 'staffpass1', role: 'staff' })).status, 200);
+  const r = await call('POST', '/api/login', { user: 'sita', pass: 'staffpass1' }, ''); staff = r.headers.get('set-cookie').split(';')[0];
+  const b = (await J(await call('GET', '/api/admin/bookings', null, staff))).find(x => x.name === 'Riya');
+  assert.equal((await call('PATCH', '/api/admin/bookings/' + b.id, { status: 'completed' }, staff)).status, 200);
+  assert.equal((await call('DELETE', '/api/admin/bookings/' + b.id, null, staff)).status, 403);
+  assert.equal((await call('GET', '/api/admin/users', null, staff)).status, 403);
+  assert.equal((await call('DELETE', '/api/admin/bookings/' + b.id)).status, 200);
+});
+test('catalog CRUD + whitelist; last admin protected; private files hidden', async () => {
+  const r = await J(await call('POST', '/api/admin/menu', { area: 'cafe', name: 'Latte', cat: 'Coffee', price: 210, evil: 1, id: 'x' }));
+  assert.equal(r.evil, undefined); assert.notEqual(r.id, 'x');
+  assert.equal((await call('PATCH', '/api/admin/menu/' + r.id, { price: 230 })).status, 200);
+  assert.equal((await call('DELETE', '/api/admin/menu/' + r.id)).status, 200);
+  const me = (await J(await call('GET', '/api/me'))).user;
+  assert.equal((await call('DELETE', '/api/admin/users/' + me.id)).status, 400);
+  assert.equal((await call('GET', '/data/db.json', null, '')).status, 404);
+  assert.equal((await call('GET', '/src/app.js', null, '')).status, 404);
+});
+test('salon menu is wired: full item list, area-filtered, editable, published live', async () => {
+  const cafeMenu = await J(await call('GET', '/api/menu'));
+  const salonMenu = await J(await call('GET', '/api/menu?area=salon'));
+  assert.ok(cafeMenu.length > 50, 'café menu should have many items');
+  assert.ok(salonMenu.length > 50, 'salon menu should have many items');
+  assert.ok(salonMenu.every(m => m.cat && ['hair','colour','makeup','bridal','grooming','skin'].includes(m.cat)));
+  const adminSalon = await J(await call('GET', '/api/admin/menu?area=salon'));
+  assert.ok(adminSalon.length >= salonMenu.length, 'admin list should include at least all public items');
+  const item = adminSalon.find(m => m.cat === 'hair');
+  await call('PATCH', '/api/admin/menu/' + item.id, { price: 999 });
+  const after = await J(await call('GET', '/api/menu?area=salon'));
+  assert.equal(after.find(x => x.id === item.id).price, 999);
+  await call('PATCH', '/api/admin/menu/' + item.id, { on: false });
+  const after2 = await J(await call('GET', '/api/menu?area=salon'));
+  assert.equal(after2.some(x => x.id === item.id), false);
+  const created = await J(await call('POST', '/api/admin/menu', { area: 'salon', cat: 'hair', sub: 'Test', name: 'Test Wash', price: 111 }));
+  assert.equal(created.area, 'salon');
+  assert.equal((await call('POST', '/api/admin/menu', { cat: 'hair', name: 'No area' })).status, 400);
+});
+
+test('logout kills the session', async () => { await call('POST', '/api/logout'); assert.equal((await call('GET', '/api/me')).status, 401); });
+
+// ---- regression tests for the audit fixes ----
+test('sign in again after the logout test', async () => {
+  const r = await call('POST', '/api/login', { user: 'admin', pass: 'test-pass-123' });
+  assert.equal(r.status, 200); cookie = r.headers.get('set-cookie').split(';')[0];
+});
+test('"Both" blackout shows in Salon AND Café lists, blocks both, and overlaps are refused', async () => {
+  const d = future(40);
+  assert.equal((await call('POST', '/api/admin/blackouts', { date: d, reason: 'Diwali', area: 'all' })).status, 200);
+  for (const area of ['salon', 'cafe']) {
+    const l = await J(await call('GET', '/api/admin/blackouts?area=' + area));
+    assert.ok(l.some(b => b.date === d && b.area === 'all'), `${area} list should include the Both row`);
+  }
+  assert.equal((await call('POST', '/api/bookings', { area: 'cafe', name: 'X', phone: '9000000001', date: d })).status, 409);
+  assert.equal((await call('POST', '/api/bookings', { area: 'salon', name: 'X', phone: '9000000001', date: d })).status, 409);
+  assert.equal((await call('POST', '/api/admin/blackouts', { date: d, area: 'cafe' })).status, 409, 'Café-only on a Both date is a duplicate');
+});
+test('invalid phone numbers are rejected; lookup shows first name only', async () => {
+  assert.equal((await call('POST', '/api/bookings', { area: 'salon', name: 'X', phone: 'abc', date: future(5) }, '')).status, 400);
+  assert.equal((await call('POST', '/api/bookings', { area: 'salon', name: 'Sana Khan', phone: '9111111111', email: 'sana@example.com', service: 'Hair', date: future(6) }, '')).status, 200);
+  const t = await J(await call('GET', '/api/bookings/lookup?email=sana@example.com', null, ''));
+  assert.equal(t.bookings[0].name, 'Sana');
+  assert.equal((await call('GET', '/api/bookings/lookup?phone=12', null, '')).status, 400);
+});
+test('security headers are set (CSP, nosniff, frame deny)', async () => {
+  const r = await call('GET', '/api/health', null, '');
+  assert.match(r.headers.get('content-security-policy'), /frame-ancestors 'none'/);
+  assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
+  assert.equal(r.headers.get('x-frame-options'), 'DENY');
+});
+test('feedback: works from an emailed booking link without exposing the email; honeypot ignored', async () => {
+  const b = await J(await call('GET', '/api/admin/bookings?area=salon'));
+  const sana = b.find(x => x.email === 'sana@example.com');
+  const info = await J(await call('GET', '/api/feedback/info?bookingId=' + sana.id, null, ''));
+  assert.equal(info.email, undefined); assert.equal(info.name, 'Sana');
+  assert.equal((await call('POST', '/api/feedback', { name: 'Sana', rating: 5, bookingId: sana.id }, '')).status, 200);
+  assert.equal((await call('POST', '/api/feedback', { name: 'Bot', rating: 5, website: 'spam.example' }, '')).status, 200);
+  const fb = await J(await call('GET', '/api/admin/feedback?area=salon'));
+  assert.equal(fb.filter(f => f.name === 'Sana').length, 1); assert.equal(fb.filter(f => f.name === 'Bot').length, 0);
+  assert.equal((await call('POST', '/api/feedback', { name: 'X', email: 'x@example.com', rating: 9 }, '')).status, 400);
+});
+test('changing password signs out other sessions', async () => {
+  const other = (await call('POST', '/api/login', { user: 'admin', pass: 'test-pass-123' })).headers.get('set-cookie').split(';')[0];
+  assert.equal((await call('GET', '/api/me', null, other)).status, 200);
+  const r = await call('POST', '/api/admin/password', { old: 'test-pass-123', new: 'test-pass-456' });
+  assert.equal(r.status, 200); cookie = r.headers.get('set-cookie').split(';')[0];
+  assert.equal((await call('GET', '/api/me', null, other)).status, 401, 'old session must be revoked');
+  assert.equal((await call('GET', '/api/me')).status, 200, 'current session stays signed in');
+});
+test('legal + feedback pages exist and footer carries the copyright notice', async () => {
+  for (const p of ['/privacy.html', '/terms.html', '/feedback.html', '/index.html']) {
+    const r = await call('GET', p, null, ''); assert.equal(r.status, 200, p);
+    if (p !== '/feedback.html') { const h = await r.text(); assert.match(h, /All rights reserved/); assert.match(h, /href="feedback\.html"/); assert.match(h, /href="privacy\.html"/); assert.match(h, /href="terms\.html"/); }
+  }
+});
+
+test('SEO: every public page has canonical + Open Graph tags, home page has valid LocalBusiness data, sitemap lists pages', async () => {
+  const pages = ['index', 'salon', 'cafe', 'contact', 'services', 'service-hair', 'privacy'];
+  for (const p of pages) {
+    const h = await (await call('GET', `/${p}.html`, null, '')).text();
+    assert.match(h, /<link rel="canonical" href="https:\/\/[^"]+"/, p); assert.match(h, /property="og:title"/, p); assert.match(h, /property="og:image"/, p);
+  }
+  const home = await (await call('GET', '/index.html', null, '')).text();
+  const ld = JSON.parse(home.match(/<script type="application\/ld\+json">(.*?)<\/script>/s)[1]);
+  assert.deepEqual(ld['@graph'].map(x => x['@type']), ['HairSalon', 'CafeOrCoffeeShop']);
+  const sm = await (await call('GET', '/sitemap.xml', null, '')).text();
+  assert.match(sm, /<loc>https:\/\/[^<]+\/<\/loc>/); assert.ok(!sm.includes('admin.html') && !sm.includes('feedback.html'));
+  assert.match(await (await call('GET', '/robots.txt', null, '')).text(), /Sitemap:/);
+});
+
+test('sitemap.xml is well-formed XML (no "--" inside comments, every <loc> is an https URL, no duplicates)', async () => {
+  const sm = await (await call('GET', '/sitemap.xml', null, '')).text();
+  for (const c of sm.matchAll(/<!--([\s\S]*?)-->/g)) assert.ok(!c[1].includes('--'), 'double hyphen inside XML comment');
+  assert.ok(sm.startsWith('<?xml') && sm.trim().endsWith('</urlset>'));
+  const locs = [...sm.matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1]);
+  assert.ok(locs.length >= 10 && locs.every(u => /^https:\/\//.test(u)) && new Set(locs).size === locs.length);
+});
+
+test('CORS allows configured frontend origin and Bearer token works for /api/me', async () => {
+  const pre = await fetch(B + '/api/bookings', { method: 'OPTIONS', headers: { Origin: 'https://blushbento.test' } });
+  assert.equal(pre.status, 204);
+  assert.equal(pre.headers.get('access-control-allow-origin'), 'https://blushbento.test');
+  const bad = await fetch(B + '/api/bookings', { method: 'POST', headers: { Origin: 'https://evil.example', 'Content-Type': 'application/json' }, body: '{}' });
+  assert.equal(bad.status, 403);
+  const loginRes = await call('POST', '/api/login', { user: 'admin', pass: 'test-pass-456' }, '');
+  assert.equal(loginRes.status, 200);
+  const { token } = await loginRes.json();
+  assert.ok(token);
+  const meRes = await fetch(B + '/api/me', { headers: { Authorization: 'Bearer ' + token } });
+  assert.equal(meRes.status, 200);
+});
+
+test('customer signup, login, booking tracking, payment invoice, and role isolation', async () => {
+  assert.equal((await call('GET', '/account.html', null, '')).status, 200);
+  const su = await call('POST', '/api/signup', { name: 'Neha Patel', email: 'neha@example.com', phone: '9876501234', password: 'customer-pass-1' }, '');
+  assert.equal(su.status, 200);
+  const suJson = await su.json();
+  assert.equal(suJson.user.role, 'customer');
+  assert.ok(suJson.token);
+  assert.equal((await call('POST', '/api/signup', { name: 'Dup', email: 'neha@example.com', phone: '9876501234', password: 'customer-pass-1' }, '')).status, 409);
+
+  // Customer cannot access admin APIs
+  const admBlocked = await fetch(B + '/api/admin/bookings', { headers: { Authorization: 'Bearer ' + suJson.token } });
+  assert.equal(admBlocked.status, 403);
+
+  // Customer creates a salon booking using Bearer token
+  const bkRes = await fetch(B + '/api/bookings', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + suJson.token },
+    body: JSON.stringify({ area: 'salon', name: 'Neha Patel', phone: '9876501234', email: 'neha@example.com', service: 'Hair', date: future(5), time: '14:30' }),
+  });
+  assert.equal(bkRes.status, 200);
+  const bkJson = await bkRes.json();
+  assert.ok(bkJson.id && bkJson.invoiceNumber);
+
+  // Customer tracks booking and sees auto-priced unpaid invoice
+  const listRes = await fetch(B + '/api/customer/bookings', { headers: { Authorization: 'Bearer ' + suJson.token } });
+  assert.equal(listRes.status, 200);
+  const list = await listRes.json();
+  assert.equal(list.length, 1);
+  assert.equal(list[0].invoice.amount, 300);
+  assert.equal(list[0].invoice.paymentStatus, 'unpaid');
+
+  // Admin marks booking paid via UPI with updated amount
+  const upd = await call('PATCH', `/api/admin/bookings/${bkJson.id}`, { status: 'confirmed', amount: 1250, paymentStatus: 'paid', paymentMethod: 'UPI' });
+  assert.equal(upd.status, 200);
+
+  // Customer views updated invoice
+  const invRes = await fetch(B + `/api/customer/bookings/${bkJson.id}/invoice`, { headers: { Authorization: 'Bearer ' + suJson.token } });
+  assert.equal(invRes.status, 200);
+  const inv = await invRes.json();
+  assert.equal(inv.amount, 1250);
+  assert.equal(inv.paymentStatus, 'paid');
+  assert.equal(inv.paymentMethod, 'UPI');
+  assert.ok(inv.paidAt);
+
+  // Another customer cannot view Neha's invoice
+  const other = await (await call('POST', '/api/signup', { name: 'Other User', email: 'other@example.com', phone: '9111122222', password: 'customer-pass-2' }, '')).json();
+  const stolen = await fetch(B + `/api/customer/bookings/${bkJson.id}/invoice`, { headers: { Authorization: 'Bearer ' + other.token } });
+  assert.equal(stolen.status, 404);
+
+  // Customer can cancel their own booking
+  const cancelRes = await fetch(B + `/api/customer/bookings/${bkJson.id}/cancel`, { method: 'POST', headers: { Authorization: 'Bearer ' + suJson.token } });
+  assert.equal(cancelRes.status, 200);
+  assert.equal((await cancelRes.json()).status, 'cancelled');
+});

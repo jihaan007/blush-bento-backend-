@@ -1,0 +1,298 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+<meta name="robots" content="noindex,nofollow"/>
+<title>Admin | BLUSH Salon &amp; Bento Brew Café</title>
+<link rel="icon" type="image/x-icon" href="images/favicons/blush.ico"/>
+<link rel="icon" type="image/png" sizes="32x32" href="images/favicons/blush-32.png"/>
+<link rel="icon" type="image/png" sizes="16x16" href="images/favicons/blush-16.png"/>
+<link rel="apple-touch-icon" href="images/favicons/blush-180.png"/>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Montserrat:wght@400;500;600;700&family=Playfair+Display:wght@500;600&display=swap"/>
+<style>
+:root{--font:'Montserrat',system-ui,sans-serif;--serif:'Playfair Display',Georgia,serif;--radius:14px}
+body[data-section="salon"]{--bg:#FBF7F0;--panel:#fff;--ink:#211C18;--soft:#6b6259;--line:rgba(33,28,24,.12);--accent:#0D0D0D;--accent-ink:#fff;--tint:#E9CFC7;--gold:#D4AF37;--rope:#D4AF37}
+body[data-section="cafe"]{--bg:#F7EFE3;--panel:#FFFBF5;--ink:#3B2A22;--soft:#7A6656;--line:rgba(59,42,34,.16);--accent:#7A4A28;--accent-ink:#fff;--tint:#EAD9C4;--gold:#C9955F;--rope:#C9955F}
+*{box-sizing:border-box;margin:0}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{font-family:var(--font);background:var(--bg);color:var(--ink);min-height:100vh;transition:background .5s,color .5s}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+.hidden{display:none!important}
+
+/* Login */
+.login{min-height:100vh;display:grid;place-items:center;padding:24px;background:#0D0D0D}
+.login-card{width:100%;max-width:380px;background:#171717;border:1px solid rgba(255,255,255,.14);border-radius:18px;padding:36px 30px;text-align:center;color:#fff}
+.login-logos{display:flex;align-items:center;justify-content:center;gap:18px;margin-bottom:22px}
+.login-logos img{height:54px;width:auto;object-fit:contain}
+.login-card h1{font-family:var(--serif);font-weight:500;font-size:1.6rem;margin-bottom:6px}
+.login-card p{font-size:.8rem;color:#aaa;margin-bottom:22px}
+.field{display:block;text-align:left;margin-bottom:14px}
+.field span{display:block;font-size:.68rem;letter-spacing:.14em;text-transform:uppercase;margin-bottom:6px;opacity:.75}
+.field input,.field select{width:100%;padding:12px 14px;border-radius:10px;border:1px solid var(--line);background:#fff;color:#211C18}
+.login .field input{background:#0D0D0D;border-color:rgba(255,255,255,.2);color:#fff}
+.btn{padding:12px 20px;border-radius:999px;border:0;background:var(--accent,#D4AF37);color:var(--accent-ink,#0D0D0D);font-weight:600;letter-spacing:.06em;font-size:.8rem;transition:transform .15s,opacity .2s}
+.btn:hover{opacity:.9}.btn:active{transform:scale(.97)}
+.login .btn{width:100%;background:#D4AF37;color:#0D0D0D;margin-top:6px}
+.err{color:#ff8d8d;font-size:.78rem;min-height:1.2em;margin-top:10px}
+
+/* App shell */
+.app{padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+.topbar{display:flex;align-items:center;gap:16px;padding:16px 110px 16px 24px;border-bottom:1px solid var(--line);background:var(--panel);position:relative;z-index:5;transition:background .5s}
+.brand img{height:40px;width:auto;object-fit:contain;display:block}
+.brand{position:relative;height:40px;min-width:90px}
+.brand img{position:absolute;left:0;top:0;transition:opacity .4s}
+body[data-section="salon"] .brand .b-cafe,body[data-section="cafe"] .brand .b-salon{opacity:0}
+.tabs{display:flex;gap:6px;margin-left:12px;background:var(--bg);padding:4px;border-radius:999px;border:1px solid var(--line)}
+.tab{border:0;background:transparent;padding:9px 18px;border-radius:999px;font-size:.78rem;font-weight:600;letter-spacing:.06em;color:var(--soft)}
+.tab[aria-selected="true"]{background:var(--accent);color:var(--accent-ink)}
+.spacer{flex:1}
+.link-btn{background:none;border:0;font-size:.75rem;color:var(--soft);text-decoration:underline}
+
+/* Rope */
+.rope{position:fixed;top:0;right:max(22px,env(safe-area-inset-right,0px));z-index:20;width:44px;height:0;touch-action:none;user-select:none}
+.rope-cord{position:absolute;left:50%;top:0;width:3px;height:var(--len,64px);margin-left:-1.5px;background:repeating-linear-gradient(180deg,var(--rope) 0 4px,rgba(0,0,0,.35) 4px 6px);border-radius:2px;transition:height .45s cubic-bezier(.3,1.6,.5,1)}
+.rope-handle{position:absolute;left:50%;top:var(--len,64px);width:26px;height:38px;margin:-2px 0 0 -13px;border-radius:13px 13px 16px 16px;background:radial-gradient(circle at 35% 30%,#fff8,transparent 45%),var(--rope);box-shadow:0 4px 10px rgba(0,0,0,.3);border:0;cursor:grab;transition:top .45s cubic-bezier(.3,1.6,.5,1)}
+.rope.drag .rope-cord,.rope.drag .rope-handle{transition:none}
+.rope.drag .rope-handle{cursor:grabbing}
+.rope-handle:focus-visible{outline:3px solid var(--ink);outline-offset:3px}
+.rope-hint{position:absolute;top:calc(var(--len,64px) + 42px);right:-6px;font-size:.6rem;letter-spacing:.14em;text-transform:uppercase;color:var(--soft);white-space:nowrap;pointer-events:none}
+
+main{max-width:1100px;margin:0 auto;padding:28px 20px 60px}
+.section{animation:in .5s ease both}
+@keyframes in{from{opacity:0;transform:translateY(14px)}to{opacity:1;transform:none}}
+.section-head{margin-bottom:22px}
+.section-head .eyebrow{font-size:.68rem;letter-spacing:.22em;text-transform:uppercase;color:var(--soft)}
+.section-head h2{font-family:var(--serif);font-weight:500;font-size:2rem;margin-top:4px}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-bottom:26px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:18px}
+.stat b{display:block;font-family:var(--serif);font-size:1.9rem;font-weight:500}
+.stat span{font-size:.7rem;letter-spacing:.12em;text-transform:uppercase;color:var(--soft)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:22px;margin-bottom:22px}
+.card h3{font-family:var(--serif);font-weight:500;font-size:1.3rem;margin-bottom:14px}
+.form{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px;align-items:end;margin-bottom:18px}
+.form .field{margin:0}
+.form .field span{color:var(--soft)}
+.tablewrap{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:.85rem;min-width:560px}
+th{text-align:left;font-size:.66rem;letter-spacing:.14em;text-transform:uppercase;color:var(--soft);padding:8px 10px;border-bottom:1px solid var(--line)}
+td{padding:11px 10px;border-bottom:1px solid var(--line);vertical-align:middle}
+td select{padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--bg)}
+td input[type=number]{width:96px;padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--bg)}
+.pill{display:inline-block;padding:3px 10px;border-radius:999px;font-size:.68rem;font-weight:600;background:var(--tint)}
+.x{background:none;border:0;color:#b3403a;font-size:.75rem;text-decoration:underline}
+.empty{padding:22px;text-align:center;color:var(--soft);font-size:.85rem}
+.note{font-size:.72rem;color:var(--soft);margin-top:8px}
+.switch{position:relative;width:38px;height:22px;display:inline-block}
+.switch input{opacity:0;width:0;height:0}
+.switch i{position:absolute;inset:0;background:#c9c2b9;border-radius:22px;transition:.2s}
+.switch i:before{content:"";position:absolute;width:16px;height:16px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.2s}
+.switch input:checked+i{background:var(--accent)}
+.switch input:checked+i:before{transform:translateX(16px)}
+@media(max-width:700px){.topbar{padding-left:14px;flex-wrap:wrap}.tabs{margin-left:0}.section-head h2{font-size:1.6rem}}
+@media(prefers-reduced-motion:reduce){.section{animation:none}.rope-cord,.rope-handle{transition:none}}
+
+.pwbox{position:relative}.pwbox input{padding-right:64px}
+.eye{position:absolute;right:8px;top:50%;transform:translateY(-50%);background:none;border:0;font-size:.62rem;letter-spacing:.12em;font-weight:700;padding:8px;color:#8a8178;cursor:pointer}
+.login .eye{color:#D4AF37}
+.subtabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:20px}
+.sub{border:1px solid var(--line);background:var(--panel);border-radius:999px;padding:8px 15px;font-size:.74rem;font-weight:600;letter-spacing:.05em;color:var(--soft)}
+.sub[aria-selected="true"]{background:var(--accent);color:var(--accent-ink);border-color:var(--accent)}
+.badge{display:inline-block;min-width:18px;padding:1px 6px;margin-left:6px;border-radius:99px;background:#c0392b;color:#fff;font-size:.62rem}
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin-bottom:16px}.bar .field{margin:0}.bar .field span{color:var(--soft)}
+.btn.sm{padding:8px 14px;font-size:.7rem}.btn.ghost{background:transparent;color:var(--ink);border:1px solid var(--line)}
+.msg{border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:12px;background:var(--bg)}
+.msg h4{font-size:.95rem}.msg small{color:var(--soft)}.msg p{margin:8px 0;white-space:pre-wrap;font-size:.88rem}
+.msg textarea{width:100%;min-height:60px;padding:10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);margin:6px 0}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.stars{color:#e0a800;letter-spacing:2px}
+.who small{color:var(--soft)}
+select.mini{padding:6px 8px;border-radius:8px;border:1px solid var(--line);background:var(--bg);font-size:.75rem}
+#toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:#211C18;color:#fff;padding:11px 20px;border-radius:999px;font-size:.8rem;z-index:50;opacity:0;pointer-events:none;transition:opacity .25s}
+#toast.on{opacity:1}
+@media print{.topbar,.rope,.subtabs,.bar,#toast,.section-head .eyebrow,.stats,form,.x,select.mini,.btn{display:none!important}body{background:#fff}}
+</style>
+</head>
+<body data-section="salon">
+<div class="login" id="login">
+  <form class="login-card" id="loginForm" autocomplete="off">
+    <div class="login-logos"><img src="images/logos/blush-logo-white.png" alt="BLUSH Unisex Salon"/><img src="images/logos/bento-logo-white.png" alt="Bento Brew Café"/></div>
+    <h1>Admin Login</h1><p>One login for the Salon and the Café.</p>
+    <label class="field"><span>Username or email</span><input id="u" required autocomplete="username"/></label>
+    <label class="field"><span>Password</span><div class="pwbox"><input id="p" type="password" required autocomplete="current-password"/><button type="button" class="eye" data-eye aria-label="Show or hide password">SHOW</button></div></label>
+    <button class="btn" type="submit">SIGN IN</button><div class="err" id="err" role="alert"></div>
+  </form>
+</div>
+<div class="app hidden" id="app">
+  <header class="topbar">
+    <div class="brand"><img class="b-salon" src="images/logos/blush-logo-transparent.png" alt="BLUSH"/><img class="b-cafe" src="images/logos/bento-logo-brown.png" alt="Bento Brew"/></div>
+    <div class="tabs" role="tablist" aria-label="Section"><button class="tab" role="tab" data-go="salon">SALON</button><button class="tab" role="tab" data-go="cafe">CAFÉ</button></div>
+    <div class="spacer"></div><span id="who" class="link-btn" style="text-decoration:none"></span>
+    <button class="link-btn" id="staffBtn">Staff</button><button class="link-btn" id="pwBtn">Password</button><button class="link-btn" id="logout">Sign out</button>
+  </header>
+  <div class="rope" id="rope"><div class="rope-cord"></div><button class="rope-handle" id="ropeHandle" aria-label="Pull rope to switch between Salon and Café"></button><div class="rope-hint" id="ropeHint">PULL</div></div>
+  <main>
+    <div class="section-head"><div class="eyebrow" id="eyebrow"></div><h2 id="title"></h2></div>
+    <div class="stats" id="stats"></div>
+    <div class="subtabs" id="subtabs" role="tablist"></div>
+    <div id="view"></div>
+  </main>
+</div>
+<div id="toast"></div>
+<script src="js/config.js"></script>
+<script>
+const $=s=>document.querySelector(s), esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const store={get(k,d){try{const v=localStorage.getItem(k);return v?JSON.parse(v):d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};
+const today=new Date().toISOString().slice(0,10), cap=s=>s?s[0].toUpperCase()+s.slice(1):'';
+const fmt=(d,t)=>{if(!d)return '—';try{return new Date(d+'T'+(t||'00:00')).toLocaleString('en-IN',{day:'numeric',month:'short',year:'numeric',...(t?{hour:'numeric',minute:'2-digit'}:{})})}catch(e){return d+' '+(t||'')}};
+let area=store.get('bb_area','salon'), tab=store.get('bb_tab','bookings'), me=null, F={status:'',date:''}, ST={range:'week',anchor:today}, CO={cat:''};
+const toast=m=>{const t=$('#toast');t.textContent=m;t.classList.add('on');clearTimeout(toast.t);toast.t=setTimeout(()=>t.classList.remove('on'),2600)};
+const TOKEN_KEY='bb_token';
+const apiUrl=u=>((window.BLUSH_CONFIG&&window.BLUSH_CONFIG.API_BASE)||'').replace(/\/+$/,'')+'/api/'+u;
+const getToken=()=>{try{return sessionStorage.getItem(TOKEN_KEY)||''}catch(e){return ''}};
+const setToken=t=>{try{if(t)sessionStorage.setItem(TOKEN_KEY,t);else sessionStorage.removeItem(TOKEN_KEY)}catch(e){}};
+async function api(method,url,data){
+  const tk=getToken();
+  const r=await fetch(apiUrl(url),{method,credentials:'include',headers:{'Content-Type':'application/json',...(tk?{Authorization:'Bearer '+tk}:{})},body:data?JSON.stringify(data):undefined});
+  if(r.status===401&&url!=='login'&&url!=='me'){setToken('');showLogin('Session expired — please sign in again.');throw new Error('auth')}
+  const j=await r.json().catch(()=>({}));if(!r.ok)throw new Error(j.error||'Request failed');return j;
+}
+const guard=fn=>async(...a)=>{try{await fn(...a)}catch(e){if(e.message!=='auth')toast(e.message)}};
+const pw=(id,ph='')=>`<div class="pwbox"><input id="${id}" name="${id}" type="password" placeholder="${ph}" autocomplete="new-password" minlength="8" required/><button type="button" class="eye" data-eye>SHOW</button></div>`;
+document.addEventListener('click',e=>{const b=e.target.closest('[data-eye]');if(!b)return;const i=b.previousElementSibling;i.type=i.type==='password'?'text':'password';b.textContent=i.type==='password'?'SHOW':'HIDE'});
+
+/* ---- auth ---- */
+function showLogin(msg){$('#app').classList.add('hidden');$('#login').classList.remove('hidden');$('#err').textContent=msg||''}
+async function start(user){if(user.role==='customer'){setToken('');showLogin('Customer accounts use the My Bookings page (account.html).');return}me=user;$('#login').classList.add('hidden');$('#app').classList.remove('hidden');$('#who').textContent=user.name+' ('+user.role+')';$('#staffBtn').classList.toggle('hidden',user.role!=='admin');setSection(area,true)}
+$('#loginForm').addEventListener('submit',async e=>{e.preventDefault();try{const j=await api('POST','login',{user:$('#u').value.trim(),pass:$('#p').value});$('#p').value='';if(j.token)setToken(j.token);start(j.user)}catch(err){$('#err').textContent=err.message}});
+$('#logout').onclick=async()=>{try{await api('POST','logout')}catch(e){}setToken('');location.reload()};
+$('#pwBtn').onclick=()=>{tab='account';drawTabs();draw()};
+$('#staffBtn').onclick=()=>{tab='staff';drawTabs();draw()};
+api('GET','me').then(j=>start(j.user)).catch(()=>{});
+
+/* ---- section + tabs ---- */
+const TABS=()=>[['bookings',area==='salon'?'Appointments':'Reservations'],['messages','Messages'],['waitlist','Waitlist'],['blackout','Blackout dates'],['feedback','Feedback'],['stats','Stats'],['catalog',area==='salon'?'Services & prices':'Menu']];
+function setSection(a,first){area=a;store.set('bb_area',a);document.body.dataset.section=a;document.querySelectorAll('.tab').forEach(t=>t.setAttribute('aria-selected',t.dataset.go===a));
+  $('#eyebrow').textContent=a==='salon'?'Section 1':'Section 2';$('#title').textContent=a==='salon'?'BLUSH Salon':'Bento Brew Café';
+  $('#ropeHint').textContent=a==='salon'?'PULL FOR CAFÉ':'PULL FOR SALON';document.title=(a==='salon'?'Salon':'Café')+' | Admin';
+  if(['staff','account'].includes(tab)&&!first)tab='bookings';if(!first){F={status:'',date:''}}
+  drawTabs();draw();const v=$('#view');v.style.animation='none';v.offsetHeight;v.style.animation=''}
+document.querySelectorAll('.tab').forEach(t=>t.onclick=()=>setSection(t.dataset.go));
+const toggle=()=>setSection(area==='salon'?'cafe':'salon');
+let counts={};
+function drawTabs(){$('#subtabs').innerHTML=TABS().map(([k,l])=>`<button class="sub" role="tab" data-tab="${k}" aria-selected="${k===tab}">${l}${k==='messages'&&counts.newMessages?`<span class="badge">${counts.newMessages}</span>`:''}${k==='waitlist'&&counts.waiting?`<span class="badge">${counts.waiting}</span>`:''}${k==='bookings'&&counts.pending?`<span class="badge">${counts.pending}</span>`:''}</button>`).join('')}
+$('#subtabs').onclick=e=>{const b=e.target.closest('[data-tab]');if(!b)return;tab=b.dataset.tab;store.set('bb_tab',tab);drawTabs();draw()};
+
+/* ---- rope ---- */
+(function(){const rope=$('#rope'),h=$('#ropeHandle'),BASE=64,TRIG=36,MAX=70;let sy=0,dy=0,drag=false,moved=false;const set=px=>rope.style.setProperty('--len',px+'px');
+h.addEventListener('pointerdown',e=>{drag=true;moved=false;sy=e.clientY;dy=0;rope.classList.add('drag');h.setPointerCapture(e.pointerId)});
+h.addEventListener('pointermove',e=>{if(!drag)return;dy=Math.max(0,Math.min(MAX,e.clientY-sy));if(dy>4)moved=true;set(BASE+dy)});
+h.addEventListener('pointerup',()=>{if(!drag)return;drag=false;rope.classList.remove('drag');if(dy>=TRIG||!moved)toggle();set(BASE)});
+h.addEventListener('pointercancel',()=>{drag=false;rope.classList.remove('drag');set(BASE)});
+h.addEventListener('keydown',e=>{if(e.key==='Enter'||e.key===' '){e.preventDefault();set(BASE+50);setTimeout(()=>{set(BASE);toggle()},180)}});set(BASE)})();
+
+/* ---- views ---- */
+const q=o=>Object.entries(o).filter(([,v])=>v).map(([k,v])=>k+'='+encodeURIComponent(v)).join('&');
+const isAdmin=()=>me&&me.role==='admin';
+const delBtn=(res,id)=>isAdmin()?`<button class="x" data-act="del" data-res="${res}" data-id="${id}">Delete</button>`:'';
+const stat=(n,l)=>`<div class="stat"><b>${n}</b><span>${l}</span></div>`;
+const V={
+async bookings(){
+  const l=await api('GET','admin/bookings?'+q({area,status:F.status,date:F.date})), cafe=area==='cafe';
+  const opts=['pending','confirmed','completed','cancelled'];
+  return `<div class="card"><h3>${cafe?'Table reservations':'Appointments'}</h3>
+  <form class="form" data-form="booking"><label class="field"><span>Name</span><input name="name" required/></label><label class="field"><span>Phone</span><input name="phone" required/></label><label class="field"><span>Email</span><input name="email" type="email"/></label>
+  ${cafe?'<label class="field"><span>Guests</span><input name="guests" type="number" min="1" max="30" value="2"/></label>':'<label class="field"><span>Service</span><select name="service" id="svcSel"></select></label>'}
+  <label class="field"><span>Date</span><input name="date" type="date" required/></label><label class="field"><span>Time</span><input name="time" type="time" required/></label><button class="btn" type="submit">ADD</button></form>
+  <div class="bar"><label class="field"><span>Status</span><select data-filter="status"><option value="">All</option>${opts.map(s=>`<option value="${s}" ${F.status===s?'selected':''}>${cap(s)}</option>`).join('')}</select></label>
+  <label class="field"><span>Date</span><input type="date" data-filter="date" value="${F.date}"/></label>
+  <button class="btn sm ghost" data-act="today">Today</button><button class="btn sm ghost" data-act="clear">Clear</button><button class="btn sm ghost" onclick="window.print()">Print</button></div>
+  <div class="tablewrap"><table><thead><tr><th>Customer</th><th>${cafe?'Party':'Service'}</th><th>When</th><th>Status</th><th>Payment / Invoice</th><th>Email customer</th><th></th></tr></thead><tbody>
+  ${l.length?l.map(b=>`<tr><td class="who"><b>${esc(b.name)}</b><br><small>${esc(b.phone)}${b.email?' · '+esc(b.email):''}</small></td>
+  <td>${cafe?esc(b.guests||''):esc(b.service||'')}${b.occasion?'<br><small>'+esc(b.occasion)+'</small>':''}${b.message?'<br><small>'+esc(b.message)+'</small>':''}</td><td>${fmt(b.date,b.time)}</td>
+  <td><select class="mini" data-status data-res="bookings" data-id="${b.id}">${opts.map(s=>`<option value="${s}" ${b.status===s?'selected':''}>${cap(s)}</option>`).join('')}</select></td>
+  <td><small>${esc(b.invoiceNumber||'')}</small><br><input type="number" min="0" style="width:74px;padding:4px 6px;font-size:.76rem" value="${Number(b.amount)||0}" data-pay="amount" data-id="${b.id}" title="Amount (₹)"/> <select class="mini" data-pay="paymentStatus" data-id="${b.id}">${['unpaid','paid','refunded'].map(p=>`<option value="${p}" ${(b.paymentStatus||'unpaid')===p?'selected':''}>${cap(p)}</option>`).join('')}</select> <select class="mini" data-pay="paymentMethod" data-id="${b.id}">${['','Cash','UPI','Card','Online'].map(m=>`<option value="${m}" ${(b.paymentMethod||'')===m?'selected':''}>${m||'Method…'}</option>`).join('')}</select></td>
+  <td><select class="mini" data-email data-id="${b.id}" ${b.email?'':'disabled title="No email on file"'}><option value="">Send…</option><option value="confirmed">Confirmation</option><option value="cancelled">Cancellation</option><option value="reminder">Reminder${b.reminderSent?' ✓':''}</option><option value="feedback-request">Feedback request${b.feedbackRequestSent?' ✓':''}</option></select></td>
+  <td>${delBtn('bookings',b.id)}</td></tr>`).join(''):'<tr><td colspan="7" class="empty">Nothing here yet.</td></tr>'}</tbody></table></div></div>`},
+async messages(){const l=await api('GET','admin/messages?area='+area);
+  return `<div class="card"><h3>Messages from the website</h3>${l.length?l.map(m=>`<div class="msg"><div class="row"><h4>${esc(m.subject)}</h4><span class="pill">${cap(m.status)}</span></div><small>${esc(m.name)} · ${esc(m.email)}${m.phone?' · '+esc(m.phone):''} · ${fmt(m.createdAt.slice(0,10))}</small><p>${esc(m.message)}</p>
+  ${m.reply?`<p style="border-left:3px solid var(--gold);padding-left:10px"><small>Your reply:</small><br>${esc(m.reply)}</p>`:''}
+  <textarea id="r-${m.id}" placeholder="Write a reply — it is emailed to ${esc(m.email)}"></textarea>
+  <div class="row"><button class="btn sm" data-act="reply" data-id="${m.id}">Send reply</button>${m.status==='new'?`<button class="btn sm ghost" data-act="read" data-id="${m.id}">Mark read</button>`:''}${delBtn('messages',m.id)}</div></div>`).join(''):'<div class="empty">No messages yet.</div>'}</div>`},
+async waitlist(){const l=await api('GET','admin/waitlist?area='+area);
+  return `<div class="card"><h3>Waitlist</h3><p class="note" style="margin:0 0 12px">People who wanted a blocked or full date. "Notify" emails them that a spot opened up.</p><div class="tablewrap"><table><thead><tr><th>Customer</th><th>Wanted</th><th>Status</th><th></th></tr></thead><tbody>
+  ${l.length?l.map(w=>`<tr><td class="who"><b>${esc(w.name)}</b><br><small>${esc(w.phone)}${w.email?' · '+esc(w.email):''}</small></td><td>${fmt(w.date,w.time)}${w.guests?' · '+w.guests+' guests':''}${w.note?'<br><small>'+esc(w.note)+'</small>':''}</td>
+  <td><select class="mini" data-status data-res="waitlist" data-id="${w.id}">${['waiting','notified','converted','expired'].map(s=>`<option value="${s}" ${w.status===s?'selected':''}>${cap(s)}</option>`).join('')}</select></td>
+  <td class="row"><button class="btn sm" data-act="notify" data-id="${w.id}" ${w.email?'':'disabled'}>Notify — spot open</button>${delBtn('waitlist',w.id)}</td></tr>`).join(''):'<tr><td colspan="4" class="empty">Waitlist is empty.</td></tr>'}</tbody></table></div></div>`},
+async blackout(){const l=await api('GET','admin/blackouts?area='+area);
+  return `<div class="card"><h3>Blackout dates</h3><p class="note" style="margin:0 0 12px">Blocked dates are refused on the website form, and the customer is offered the waitlist.</p>
+  <form class="form" data-form="blackout"><label class="field"><span>Date</span><input name="date" type="date" min="${today}" required/></label><label class="field"><span>Reason</span><input name="reason" placeholder="e.g. Diwali — closed"/></label>
+  <label class="field"><span>Applies to</span><select name="area"><option value="${area}">${area==='salon'?'Salon only':'Café only'}</option><option value="all">Both (Salon + Café)</option></select></label><button class="btn" type="submit">BLOCK DATE</button></form>
+  <div class="tablewrap"><table><thead><tr><th>Date</th><th>Reason</th><th>Applies to</th><th></th></tr></thead><tbody>${l.length?l.map(b=>`<tr><td>${fmt(b.date)}</td><td>${esc(b.reason)||'—'}</td><td>${b.area==='all'?'Both':cap(b.area)}</td><td><button class="x" data-act="del" data-res="blackouts" data-id="${b.id}">Remove</button></td></tr>`).join(''):'<tr><td colspan="4" class="empty">No blocked dates.</td></tr>'}</tbody></table></div></div>`},
+async feedback(){const l=await api('GET','admin/feedback?area='+area);
+  return `<div class="card"><h3>Customer feedback</h3>${l.length?l.map(f=>`<div class="msg"><div class="row"><span class="stars">${'★'.repeat(f.rating)}${'☆'.repeat(5-f.rating)}</span><b>${esc(f.name)}</b><small>${esc(f.email)}</small></div>${f.comment?`<p>${esc(f.comment)}</p>`:''}<div class="row"><label class="row" style="font-size:.78rem"><span class="switch"><input type="checkbox" data-feat data-id="${f.id}" ${f.isFeatured?'checked':''}/><i></i></span> Featured testimonial</label>${delBtn('feedback',f.id)}</div></div>`).join(''):'<div class="empty">No feedback yet. Send a "Feedback request" email from a completed booking.</div>'}</div>`},
+async stats(){const s=await api('GET','admin/stats?'+q({area,range:ST.range,anchor:ST.anchor})), cafe=area==='cafe';
+  return `<div class="card"><h3>Stats</h3><div class="bar"><label class="field"><span>Range</span><select data-strange>${['day','week','month'].map(r=>`<option value="${r}" ${ST.range===r?'selected':''}>${cap(r)}</option>`).join('')}</select></label><label class="field"><span>Around date</span><input type="date" data-stanchor value="${ST.anchor}"/></label></div>
+  <p class="note" style="margin:0 0 14px">${s.start} → ${s.end}</p><div class="stats">${stat(s.total,'Bookings')}${stat(s.byStatus.pending,'Pending')}${stat(s.byStatus.confirmed,'Confirmed')}${stat(s.byStatus.completed,'Completed')}${stat(s.byStatus.cancelled,'Cancelled')}${stat(s.people,cafe?'Total guests':'Clients')}${stat('₹'+s.estimatedRevenue.toLocaleString('en-IN'),'Est. revenue')}${stat(s.avgRating?s.avgRating+' ★':'—','Avg rating ('+s.feedbackCount+')')}</div>
+  <div class="tablewrap"><table><thead><tr><th>Date</th><th>Bookings</th><th>${cafe?'Guests':'Clients'}</th></tr></thead><tbody>${s.daily.length?s.daily.map(d=>`<tr><td>${fmt(d.date)}</td><td>${d.bookings}</td><td>${d.people}</td></tr>`).join(''):'<tr><td colspan="3" class="empty">No bookings in this range.</td></tr>'}</tbody></table></div><p class="note">${esc(s.note)}</p></div>`},
+async catalog(){
+  const CAT_BY_AREA={cafe:['mocktails','coffee','food','bowls','pizza','hummus'],salon:['hair','colour','makeup','bridal','grooming','skin']};
+  const LABEL={mocktails:'Mocktails & Tea',coffee:'Coffee & Shakes',food:'Food',bowls:'Pasta & Bowls',pizza:'Pizza',hummus:'Hummus',hair:'Hair',colour:'Hair Colour',makeup:'Makeup',bridal:'Bridal',grooming:'Grooming',skin:'Skin & Beauty'};
+  const CATS=CAT_BY_AREA[area], l=await api('GET','admin/menu?area='+area);
+  const cat=CO.cat&&CATS.includes(CO.cat)?CO.cat:CATS[0];
+  const inCat=l.filter(m=>m.cat===cat), onCount=l.filter(m=>m.on).length;
+  let head='';
+  if(area==='salon'){
+    const svcs=await api('GET','admin/services');
+    head=`<div class="card"><h3>Services overview (shown on the Services page)</h3><p class="note" style="margin:0 0 12px">These six "From ₹" prices are the category cards on the main Services page — separate from the full item list below.</p>
+    <div class="tablewrap"><table><thead><tr><th>Service</th><th>From (₹)</th></tr></thead><tbody>${svcs.map(m=>`<tr><td>${esc(m.name)}</td><td><input type="number" min="0" value="${m.price}" data-cat="services" data-f="price" data-id="${m.id}"/></td></tr>`).join('')}</tbody></table></div></div>`;
+  }
+  return `${head}<div class="card"><h3>${area==='salon'?'Full salon menu':'Café menu'}</h3><p class="note" style="margin:0 0 12px">${l.length} items total, ${onCount} showing on the public ${area==='salon'?'service':'menu'} pages. Edits here appear on the website right away.${area==='salon'?' Some prices were read from photographed price lists (OCR) — please check the ones marked "confirm" below.':''}</p>
+  <div class="subtabs" style="margin-bottom:16px">${CATS.map(c=>`<button class="sub" data-catpick="${c}" aria-selected="${c===cat}">${LABEL[c]} (${l.filter(m=>m.cat===c).length})</button>`).join('')}</div>
+  <div class="tablewrap"><table><thead><tr><th>Item</th><th>Section</th><th>Price (₹)</th><th>Available</th><th></th></tr></thead><tbody>
+  ${inCat.length?inCat.map(m=>`<tr><td>${esc(m.name)}${m.description?`<br><small>${esc(m.description)}</small>`:''}</td><td><small>${esc(m.sub||'')}</small></td><td><input type="number" min="0" value="${m.price}" data-cat="menu" data-f="price" data-id="${m.id}"/></td><td><label class="switch"><input type="checkbox" data-cat="menu" data-f="on" data-id="${m.id}" ${m.on?'checked':''}/><i></i></label></td><td>${delBtn('menu',m.id)}</td></tr>`).join(''):'<tr><td colspan="5" class="empty">No items in this section yet.</td></tr>'}</tbody></table></div>
+  <form class="form" data-form="catalog" data-k="menu" style="margin:16px 0 0"><input type="hidden" name="cat" value="${cat}"/><input type="hidden" name="area" value="${area}"/><label class="field"><span>New item in ${LABEL[cat]}</span><input name="name" required/></label><label class="field"><span>Section label</span><input name="sub" placeholder="e.g. ${esc(inCat[0]?.sub||'Specials')}"/></label><label class="field"><span>Price (₹)</span><input name="price" type="number" min="0" required/></label><button class="btn" type="submit">ADD</button></form>
+  <p class="note">Available items are published at /api/menu?area=${area}.</p></div>`},
+
+async staff(){const u=await api('GET','admin/users'), subs=await api('GET','admin/subscribers');
+  return `<div class="card"><h3>Staff accounts</h3><p class="note" style="margin:0 0 12px">Staff can manage bookings, messages, waitlist, menu and services. Only admins can delete records or manage accounts.</p>
+  <div class="tablewrap"><table><thead><tr><th>Name</th><th>Login</th><th>Role</th><th></th></tr></thead><tbody>${u.map(x=>`<tr><td>${esc(x.name)}</td><td>${esc(x.username)}${x.email?'<br><small>'+esc(x.email)+'</small>':''}</td><td><span class="pill">${x.role}</span></td><td>${x.id===me.id?'<small>you</small>':`<button class="x" data-act="del" data-res="users" data-id="${x.id}">Delete</button>`}</td></tr>`).join('')}</tbody></table></div>
+  <form class="form" data-form="user" style="margin:16px 0 0"><label class="field"><span>Name</span><input name="name" required/></label><label class="field"><span>Username</span><input name="username" required/></label><label class="field"><span>Email (optional)</span><input name="email" type="email"/></label><label class="field"><span>Password (8+)</span>${pw('password')}</label><label class="field"><span>Role</span><select name="role"><option value="staff">Staff</option><option value="admin">Admin</option></select></label><button class="btn" type="submit">CREATE</button></form></div>
+  <div class="card"><h3>Newsletter subscribers (${subs.length})</h3>${subs.length?`<p style="font-size:.85rem;word-break:break-all">${subs.map(s=>esc(s.email)).join(', ')}</p>`:'<div class="empty">No subscribers yet.</div>'}</div>`},
+async account(){return `<div class="card"><h3>Change my password</h3><form class="form" data-form="password"><label class="field"><span>Current password</span>${pw('old')}</label><label class="field"><span>New password (8+)</span>${pw('new')}</label><button class="btn" type="submit">UPDATE</button></form></div>`}
+};
+async function draw(){
+  api('GET','admin/summary?area='+area).then(s=>{counts=s;$('#stats').innerHTML=stat(s.today,'Today')+stat(s.pending,'Pending')+stat(s.newMessages,'New messages')+stat(s.waiting,'Waitlist');drawTabs()}).catch(()=>{});
+  try{const key=['staff','account'].includes(tab)?tab:(TABS().some(t=>t[0]===tab)?tab:'bookings');$('#view').innerHTML=await V[key]();
+    const sel=$('#svcSel');if(sel){const s=await api('GET','admin/services');sel.innerHTML=s.map(x=>`<option>${esc(x.name)}</option>`).join('')}}
+  catch(e){if(e.message!=='auth')$('#view').innerHTML='<div class="card empty">'+esc(e.message)+'</div>'}
+}
+/* ---- events ---- */
+const RES={bookings:'admin/bookings',waitlist:'admin/waitlist',messages:'admin/messages',feedback:'admin/feedback',blackouts:'admin/blackouts',services:'admin/services',menu:'admin/menu',users:'admin/users'};
+$('#view').addEventListener('click',guard(async e=>{const cp=e.target.closest('[data-catpick]');if(cp){CO.cat=cp.dataset.catpick;draw();return}
+  const b=e.target.closest('[data-act]');if(!b)return;const a=b.dataset.act,id=b.dataset.id;
+  if(a==='del'){if(!confirm('Delete this entry?'))return;await api('DELETE',RES[b.dataset.res]+'/'+id);toast('Deleted');draw()}
+  else if(a==='today'){F.date=today;draw()}else if(a==='clear'){F={status:'',date:''};draw()}
+  else if(a==='read'){await api('PATCH','admin/messages/'+id,{status:'read'});draw()}
+  else if(a==='reply'){const t=$('#r-'+id).value.trim();if(!t)return toast('Write a reply first');const r=await api('POST','admin/messages/'+id+'/reply',{reply:t});toast(r.sent?'Reply emailed ✓':'Reply saved (email not configured — see data/outbox.log)');draw()}
+  else if(a==='notify'){const r=await api('POST','admin/waitlist/'+id+'/notify',{});toast(r.sent?'Customer notified ✓':'Marked notified (email logged — SMTP not configured)');draw()}}));
+$('#view').addEventListener('change',guard(async e=>{const t=e.target;
+  if(t.dataset.filter){F[t.dataset.filter]=t.value;draw()}
+  else if(t.dataset.status!==undefined){await api('PATCH',RES[t.dataset.res]+'/'+t.dataset.id,{status:t.value});toast('Status updated'+(t.dataset.res==='bookings'&&['confirmed','cancelled'].includes(t.value)?' — customer emailed':''));draw()}
+  else if(t.dataset.pay){await api('PATCH','admin/bookings/'+t.dataset.id,{[t.dataset.pay]:t.dataset.pay==='amount'?Number(t.value):t.value});toast('Payment / invoice updated');draw()}
+  else if(t.dataset.email!==undefined){if(!t.value)return;const r=await api('POST','admin/bookings/'+t.dataset.id+'/email',{type:t.value});toast(r.sent?'Email sent ✓':'Email logged (SMTP not configured)');draw()}
+  else if(t.dataset.feat!==undefined){await api('PATCH','admin/feedback/'+t.dataset.id,{isFeatured:t.checked});toast(t.checked?'Featured':'Unfeatured')}
+  else if(t.dataset.cat){await api('PATCH',RES[t.dataset.cat]+'/'+t.dataset.id,{[t.dataset.f]:t.type==='checkbox'?t.checked:Number(t.value)});toast('Saved');draw()}
+  else if(t.dataset.strange!==undefined){ST.range=t.value;draw()}else if(t.dataset.stanchor!==undefined){ST.anchor=t.value||today;draw()}}));
+$('#view').addEventListener('submit',guard(async e=>{e.preventDefault();const f=e.target,k=f.dataset.form,d=Object.fromEntries(new FormData(f));
+  if(k==='booking'){await api('POST','admin/bookings',{...d,area});toast('Added'+(d.email?' — customer emailed':''))}
+  else if(k==='blackout'){await api('POST','admin/blackouts',d);toast('Date blocked')}
+  else if(k==='catalog'){await api('POST',RES[f.dataset.k],d);toast('Added')}
+  else if(k==='user'){await api('POST','admin/users',d);toast('Account created')}
+  else if(k==='password'){const j=await api('POST','admin/password',d);if(j.token)setToken(j.token);toast('Password changed');f.reset();return}
+  draw()}));
+</script>
+</body>
+</html>
