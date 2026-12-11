@@ -49,7 +49,7 @@ const check = (res, context) => {
 let initPromise = null;
 
 async function ensureAdminUser(sb) {
-  const existing = check(await sb.from('users').select('id').limit(1), 'users check');
+  const existing = check(await sb.from('users').select('id').eq('role', 'admin').limit(1), 'users check');
   if (existing.length) return;
 
   const username = (config.admin.user || 'admin').toLowerCase();

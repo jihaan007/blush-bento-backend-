@@ -32,7 +32,7 @@ async function init() {
   if (data.admin) { data.users.push({ id: uid(), name: 'Admin', username: data.admin.user, email: '', role: 'admin', pass: data.admin.pass }); delete data.admin; }
   if (data.appts) { data.bookings.push(...data.appts.map(a => ({ ...a, area: 'salon', status: st(a.status) }))); delete data.appts; }
   if (data.res) { data.bookings.push(...data.res.map(a => ({ ...a, area: 'cafe', status: st(a.status) }))); delete data.res; }
-  if (!data.users.length) {
+  if (!data.users.some(u => u.role === 'admin')) {
     const generated = !config.admin.password, pw = config.admin.password || randomToken().slice(0, 16);
     data.users.push({ id: uid(), name: config.admin.name, username: config.admin.user, email: config.admin.email.toLowerCase(), role: 'admin', pass: hash(pw) });
     if (generated) console.log(`\n*** First start: admin account created. Username: ${config.admin.user}  Password: ${pw}\n*** Save it now and change it under Password in the admin panel. It is not shown again.\n`);

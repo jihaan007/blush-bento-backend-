@@ -2,10 +2,12 @@
 const os = require('os'), fs = require('fs'), path = require('path');
 process.env.DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'bb-'));
 process.env.DATA_DRIVER = 'file';
+process.env.COOKIE_SECURE = '0'; process.env.TRUST_PROXY = '0'; process.env.PUBLIC_SITE_URL = '';
+process.env.FEEDBACK_SECRET = 'test-feedback-secret';
 process.env.ADMIN_PASSWORD = 'test-pass-123'; process.env.ADMIN_USER = 'admin';
 process.env.CORS_ORIGIN = 'https://blushbento.test';
 // Tests must NEVER send real email/SMS or hit external Supabase, even if a real .env exists: empty values stop the .env loader from filling them in.
-for (const k of ['SMTP_HOST', 'SMTP_USER', 'SMTP_PASS', 'OWNER_EMAIL', 'TWILIO_SID', 'TWILIO_TOKEN', 'SUPABASE_URL', 'SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY']) process.env[k] = '';
+for (const k of ['SMTP_HOST', 'SMTP_USER', 'SMTP_PASS', 'OWNER_EMAIL', 'TWILIO_SID', 'TWILIO_TOKEN', 'SUPABASE_URL', 'SUPABASE_ANON_KEY', 'SUPABASE_SERVICE_ROLE_KEY', 'CRON_SECRET']) process.env[k] = '';
 const { test, before, after } = require('node:test');
 const assert = require('node:assert');
 const app = require('../src/app');
