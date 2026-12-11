@@ -10,7 +10,7 @@ const { extractToken, setCookie, clearCookie, publicUser } = require('../middlew
 const DUMMY = hash('not-a-real-password');
 const resolveAuthEmail = u => (u.authEmail || u.email || `${u.username}@blush.local`).toLowerCase();
 
-exports.signup = limiter => async (req, res) => {
+exports.signup = async (req, res) => {
   const { name, email, phone, password } = req.body || {};
   const nm = str(name), em = str(email, 120).toLowerCase(), ph = str(phone, 30), pw = String(password || '');
   if (!nm || !isEmail(em) || !isPhone(ph) || pw.length < 8) {
@@ -25,6 +25,11 @@ exports.signup = limiter => async (req, res) => {
     const created = await sb.auth.admin.createUser({
       email: em,
       password: pw,
+      // The admin createUser API does not send a confirmation email, so
+      // auto-confirm here to avoid creating users who can never sign in.
+      // Email ownership is never used for authorization: bookings are owned
+      // by Supabase user id only. Use Supabase signUp()/invite flow instead if
+      // you want enforced email verification.
       email_confirm: true,
       user_metadata: { name: nm, username: em, phone: ph, role: 'customer' },
     });
@@ -40,19 +45,20 @@ exports.signup = limiter => async (req, res) => {
     });
     const signed = await createAuthClient().auth.signInWithPassword({ email: em, password: pw });
     const token = signed.data?.session?.access_token || '';
-    if (token) setCookie(req, res, token);
-    limiter.reset(req);
-    return res.json({ ok: true, user: publicUser(profile), ...(token ? { token } : {}) });
+    if (!token) {
+      return res.json({ ok: true, message: 'Account created. Please sign in.' });
+    }
+    setCookie(req, res, token);
+    return res.json({ ok: true, user: publicUser(profile), token });
   }
 
   const profile = await db.create('users', { name: nm, username: em, email: em, phone: ph, role: 'customer', pass: hash(pw) });
   const sid = sessions.create(profile.id);
   setCookie(req, res, sid);
-  limiter.reset(req);
   return res.json({ ok: true, user: publicUser(profile), token: sid });
 };
 
-exports.login = limiter => async (req, res) => {
+exports.login = (limiters = {}) => async (req, res) => {
   const id = str(req.body?.user).toLowerCase(), pass = String(req.body?.pass || '');
   const u = await db.findBy('users', x => x.username.toLowerCase() === id || (x.email && x.email.toLowerCase() === id));
 
@@ -63,14 +69,14 @@ exports.login = limiter => async (req, res) => {
     }
     const { data, error } = await createAuthClient().auth.signInWithPassword({ email: resolveAuthEmail(u), password: pass });
     if (error || !data?.session) return res.status(401).json({ error: 'Incorrect username/email or password.' });
-    limiter.reset(req);
+    if (limiters.account) limiters.account.reset(req); // success clears this account's failures, not the network bucket
     setCookie(req, res, data.session.access_token);
     return res.json({ ok: true, user: publicUser(u), token: data.session.access_token });
   }
 
   if (!u) verify(pass, DUMMY); // same work for unknown users, so response time doesn't reveal valid usernames
   if (u && verify(pass, u.pass)) {
-    limiter.reset(req);
+    if (limiters.account) limiters.account.reset(req);
     const sid = sessions.create(u.id);
     setCookie(req, res, sid);
     return res.json({ ok: true, user: publicUser(u), token: sid });

@@ -9,16 +9,38 @@ let tx = null;
 if (M.host) { try { tx = require('nodemailer').createTransport({ host: M.host, port: M.port, secure: M.secure || M.port === 465, auth: M.user ? { user: M.user, pass: M.pass } : undefined }); } catch (e) { console.error('nodemailer unavailable:', e.message); } }
 
 const outbox = (kind, to, subject, text) => { try { fs.mkdirSync(config.dataDir, { recursive: true }); fs.appendFileSync(path.join(config.dataDir, 'outbox.log'), `\n[${new Date().toISOString()}] ${kind} -> ${to}\n${subject}\n${text}\n${'-'.repeat(50)}\n`); } catch { /* ignore */ } };
+// Header values must never contain CR/LF: that is email header injection.
+const cleanHeader = v => String(v ?? '').replace(/[\r\n]+/g, ' ').replace(/[\u0000-\u001f]/g, '').trim().slice(0, 200);
+// Per-recipient throttle. Public forms can otherwise be used to make the business
+// send unlimited mail to one inbox. This is in-memory; add provider-side limits too.
+const recentTo = new Map();
+const THROTTLE_MS = 3600e3, RECIPIENT_MAX = 10, RECIPIENT_KEYS_MAX = 20000;
+function allowRecipient(to) {
+  const k = String(to || '').toLowerCase(), now = Date.now();
+  const list = (recentTo.get(k) || []).filter(t => now - t < THROTTLE_MS);
+  if (list.length >= RECIPIENT_MAX) { recentTo.set(k, list); return false; }
+  if (!recentTo.has(k) && recentTo.size >= RECIPIENT_KEYS_MAX) recentTo.delete(recentTo.keys().next().value);
+  list.push(now); recentTo.set(k, list); return true;
+}
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, list] of recentTo) {
+    const fresh = list.filter(t => now - t < THROTTLE_MS);
+    fresh.length ? recentTo.set(k, fresh) : recentTo.delete(k);
+  }
+}, 10 * 60e3).unref();
 const when = (d, t) => { if (!d) return 'a time our team will confirm'; try { return new Date(d + 'T' + (t || '00:00')).toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'long', year: 'numeric', ...(t ? { hour: 'numeric', minute: '2-digit' } : {}) }); } catch { return `${d} ${t || ''}`; } };
 const brand = area => (area === 'cafe' ? { name: 'Bento Brew Café', head: 'BENTO BREW CAFÉ', color: '#7A4A28' } : { name: 'BLUSH Unisex Salon', head: 'BLUSH UNISEX SALON', color: '#0D0D0D' });
 // Prefer PUBLIC_SITE_URL: the Host header is client-controlled, so it is only a fallback and must look like a plain hostname.
 const siteUrl = req => config.publicUrl || (req && /^[a-z0-9.-]+(:\d{1,5})?$/i.test(req.get('host') || '') ? `${req.protocol}://${req.get('host')}` : `http://localhost:${config.port}`);
 
 async function email(to, subject, text, html) {
-  if (!to) return { sent: false, reason: 'no email address' };
-  if (!tx) { outbox('EMAIL (SMTP not configured)', to, subject, text); return { sent: false, logged: true }; }
-  try { await tx.sendMail({ from: `"${M.fromName}" <${M.from}>`, to, subject, text, html }); return { sent: true }; }
-  catch (e) { console.error('Email failed:', e.message); outbox('EMAIL FAILED', to, subject, text); return { sent: false, error: e.message }; }
+  const rcpt = cleanHeader(to), subj = cleanHeader(subject);
+  if (!rcpt || !/^[^\s,;<>()"]+@[^\s,;<>()"]+\.[^\s,;<>()"]+$/.test(rcpt)) return { sent: false, reason: 'invalid recipient' };
+  if (!allowRecipient(rcpt)) { outbox('EMAIL THROTTLED', rcpt, subj, 'Per-recipient hourly limit reached.'); return { sent: false, reason: 'throttled' }; }
+  if (!tx) { outbox('EMAIL (SMTP not configured)', rcpt, subj, text); return { sent: false, logged: true }; }
+  try { await tx.sendMail({ from: `"${cleanHeader(M.fromName)}" <${cleanHeader(M.from)}>`, to: rcpt, subject: subj, text, html }); return { sent: true }; }
+  catch (e) { console.error('Email failed:', e.message); outbox('EMAIL FAILED', rcpt, subj, text); return { sent: false, error: e.message }; }
 }
 const wrap = (br, title, body) => `<div style="font-family:Arial,sans-serif;max-width:560px;margin:auto;border:1px solid #e5ddd2;border-radius:12px;overflow:hidden"><div style="background:${br.color};color:#fff;padding:22px;text-align:center;font-size:20px;letter-spacing:2px">${br.head}</div><div style="padding:26px;color:#211C18;line-height:1.6"><h2 style="margin-top:0">${esc(title)}</h2>${body}<p style="color:#6b6259;font-size:13px;margin-top:26px">${esc(B.address)} · ${esc(B.phone)}</p></div></div>`;
 
@@ -41,7 +63,9 @@ async function send(type, r, extra = {}) {
   const text = `Hi ${r.name}, ${line}${extraTxt}${button ? `\n${button[1]}` : ''}\n\n${br.name}\n${B.address}\n${B.phone}`;
   const html = wrap(br, subject, `<p>Hi ${esc(r.name)}, ${esc(line)}</p>${type === 'contact-replied' ? `<p style="white-space:pre-wrap;background:#f7f2ea;padding:14px;border-radius:8px">${esc(extra.reply)}</p>` : ''}${button ? `<p><a href="${esc(button[1])}" style="background:${br.color};color:#fff;padding:12px 22px;border-radius:999px;text-decoration:none">${button[0]}</a></p>` : ''}`);
   const out = await email(r.email, subject, text, html);
-  if (['received', 'confirmed', 'cancelled', 'reminder'].includes(type)) sms(r.phone, `${br.name}: Hi ${r.name}, ${line}`);
+  // Do not text on the initial public request: that turns the booking form into an
+  // SMS/WhatsApp cannon. Only staff-confirmed lifecycle messages go out by SMS.
+  if (['confirmed', 'cancelled', 'reminder'].includes(type)) sms(r.phone, `${br.name}: Hi ${r.name}, ${line}`);
   return out;
 }
 async function notifyOwner(kind, r) {

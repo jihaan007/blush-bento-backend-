@@ -46,7 +46,7 @@ Full-stack website, booking/reservation API, customer portal with payment invoic
 │   ├── about.html                    # About page
 │   ├── our-story.html                # Brand story
 │   ├── contact.html                  # Contact, booking & waitlist forms
-│   ├── feedback.html                 # Customer feedback form (?bookingId=...)
+│   ├── feedback.html                 # Customer feedback form (?bookingId=...&token=...)
 │   ├── account.html                  # Customer Sign In / Sign Up, tracking & invoices
 │   ├── admin.html                    # Staff & Admin dashboard (Salon ⇄ Café)
 │   ├── privacy.html / terms.html     # Legal pages

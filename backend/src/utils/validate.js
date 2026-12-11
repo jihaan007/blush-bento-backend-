@@ -1,9 +1,16 @@
 // Copyright (c) 2026 BLUSH Unisex Salon & Bento Brew Café. All rights reserved.
 // Input sanitising + per-collection field whitelists (prevents mass-assignment).
-const str = (v, n = 200) => String(v ?? '').trim().slice(0, n);
-const isEmail = v => /^\S+@\S+\.\S+$/.test(v);
+const str = (v, n = 200) => String(v ?? '').replace(/\0/g, '').trim().slice(0, n);
+// Deliberately conservative: no commas/semicolons/angle brackets, so one form
+// value cannot inject extra recipients or mail headers.
+const isEmail = v => /^[^\s,;<>()"\\]+@[^\s,;<>()"\\]+\.[^\s,;<>()"\\]+$/.test(String(v)) && String(v).length <= 120;
 const isPhone = v => { const d = String(v).replace(/\D/g, ''); return /^[\d\s+()\-]+$/.test(String(v)) && d.length >= 7 && d.length <= 15; };
-const isDate = v => /^\d{4}-\d{2}-\d{2}$/.test(v);
+const isDate = v => {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(v))) return false;
+  const d = new Date(`${v}T00:00:00Z`);
+  return !Number.isNaN(d.getTime()) && d.toISOString().slice(0, 10) === v;
+};
+const isTime = v => /^([01]\d|2[0-3]):[0-5]\d$/.test(String(v));
 const AREAS = ['salon', 'cafe'];
 const STATUS = {
   bookings: ['pending', 'confirmed', 'cancelled', 'completed'],
@@ -26,7 +33,7 @@ function pick(collection, body = {}) {
   for (const f of FIELDS[collection] || []) {
     if (!(f in body)) continue;
     const v = body[f];
-    if (NUM.includes(f)) out[f] = Math.max(0, Number(v) || 0);
+    if (NUM.includes(f)) { const n = Number(v); out[f] = Number.isFinite(n) ? Math.max(0, Math.floor(n)) : 0; }
     else if (BOOL.includes(f)) out[f] = !!v;
     else if (f === 'email') out[f] = str(v, 120).toLowerCase();
     else if (f === 'area') { if (AREAS.includes(v) || (collection === 'blackouts' && v === 'all')) out[f] = v; }
@@ -36,4 +43,4 @@ function pick(collection, body = {}) {
   }
   return out;
 }
-module.exports = { str, isEmail, isPhone, isDate, pick, AREAS, STATUS };
+module.exports = { str, isEmail, isPhone, isDate, isTime, pick, AREAS, STATUS };

@@ -3,8 +3,9 @@
 const db = require('../db');
 const mail = require('./mail.service');
 const config = require('../config');
-const { str, isEmail, isPhone, isDate, pick, AREAS } = require('../utils/validate');
+const { str, isEmail, isPhone, isDate, isTime, pick, AREAS } = require('../utils/validate');
 const { uid } = require('../utils/hash');
+const { feedbackToken, verifyFeedbackToken } = require('../utils/sign');
 const { today, hourNow, addDays } = require('../utils/time');
 const bg = p => Promise.resolve(p).catch(e => console.error('notify error:', e.message)); // never fail a request because of email
 class HttpError extends Error { constructor(status, message, extra) { super(message); this.status = status; Object.assign(this, extra); } }
@@ -26,17 +27,47 @@ function needContact(b) {
 
 const makeInvoiceNumber = id => `INV-${today().slice(0, 4)}-${String(id).slice(0, 6).toUpperCase()}`;
 
-async function estimateAmount(area, b) {
-  if (b.amount !== undefined && Number(b.amount) >= 0 && b.amount !== '') return Math.max(0, Number(b.amount) || 0);
-  if (area === 'cafe') return Math.min(30, Math.max(1, Number(b.guests) || 2)) * config.avgSpend;
+// Keep one contact from flooding a form (and our email/SMS provider) even when
+// the attacker rotates IPs. In-memory; also configure provider/WAF limits.
+const recentByContact = new Map(), MAX_THROTTLE_KEYS = 20000;
+function throttleContact(scope, contact, max = 3, windowMs = 3600e3) {
+  const k = `${scope}:${String(contact || '').toLowerCase()}`;
+  if (!contact) return;
+  const now = Date.now(), list = (recentByContact.get(k) || []).filter(t => now - t < windowMs);
+  if (list.length >= max) throw new HttpError(429, 'Too many requests for this contact. Please try again later.');
+  if (!recentByContact.has(k) && recentByContact.size >= MAX_THROTTLE_KEYS) {
+    recentByContact.delete(recentByContact.keys().next().value);
+  }
+  list.push(now); recentByContact.set(k, list);
+}
+setInterval(() => {
+  const now = Date.now();
+  for (const [k, list] of recentByContact) {
+    const fresh = list.filter(t => now - t < 3600e3);
+    fresh.length ? recentByContact.set(k, fresh) : recentByContact.delete(k);
+  }
+}, 10 * 60e3).unref();
+
+// Money is always a non-negative integer, capped so a bad input cannot create an absurd invoice.
+const MAX_AMOUNT = 10_000_000;
+const toAmount = v => { const n = Number(v); return Number.isFinite(n) ? Math.min(MAX_AMOUNT, Math.max(0, Math.floor(n))) : 0; };
+
+/**
+ * Price is calculated from the catalogue/guest count. `allowProvided` is for
+ * staff-created bookings only; the public endpoint must never trust an amount
+ * sent by the browser (otherwise anyone can create a ₹0 invoice).
+ */
+async function estimateAmount(area, b, allowProvided = false) {
+  if (allowProvided && b.amount !== undefined && b.amount !== '') return toAmount(b.amount);
+  if (area === 'cafe') return toAmount(Math.min(30, Math.max(1, Number(b.guests) || 2)) * config.avgSpend);
   const svcName = str(b.service).toLowerCase();
   if (!svcName) return 0;
   const svcs = await db.list('services');
   const svcMatch = svcs.find(s => s.name.toLowerCase() === svcName);
-  if (svcMatch) return Number(svcMatch.price) || 0;
+  if (svcMatch) return toAmount(svcMatch.price);
   const menu = await db.list('menu', m => m.area === 'salon');
   const menuMatch = menu.find(m => m.name.toLowerCase() === svcName);
-  return menuMatch ? (Number(menuMatch.price) || 0) : 0;
+  return menuMatch ? toAmount(menuMatch.price) : 0;
 }
 
 function buildInvoice(b) {
@@ -69,20 +100,32 @@ function buildInvoice(b) {
 }
 
 const normPhone = p => { const d = String(p || '').replace(/\D/g, ''); return d.length >= 10 ? d.slice(-10) : d; };
-const ownsBooking = (user, b) => Boolean(
-  (b.userId && b.userId === user.id)
-  || (user.email && b.email && b.email.toLowerCase() === user.email.toLowerCase())
-  || (user.phone && b.phone && normPhone(user.phone) && normPhone(b.phone) === normPhone(user.phone))
-);
+// Authorisation is by account id only. Email/phone on a guest booking are
+// unverified contact details, never proof that the account owner made it.
+const ownsBooking = (user, b) => Boolean(user && b.userId && String(b.userId) === String(user.id));
 
 /** Public website booking. */
 async function createPublic(area, b, userId = null) {
   if (!AREAS.includes(area)) throw new HttpError(400, 'Invalid area.');
   needContact(b); await checkDate(area, str(b.date, 10));
+  const time = str(b.time, 5);
+  if (time && !isTime(time)) throw new HttpError(400, 'Time must be a valid 24-hour time (HH:MM).');
+  const date = str(b.date, 10), email = str(b.email, 120).toLowerCase(), phoneN = normPhone(b.phone);
+  const guests = Math.min(30, Math.max(1, Number(b.guests) || 2)), service = str(b.service) || 'General Enquiry';
+  throttleContact('booking', email || phoneN);
+  // A double-click or repeated submission must not create two active requests
+  // for the same contact, slot and service/party size.
+  const duplicate = await db.findBy('bookings', x =>
+    x.area === area && x.status !== 'cancelled' && x.date === date &&
+    (time ? x.time === time : !x.time) &&
+    ((email && String(x.email || '').toLowerCase() === email) || (phoneN && normPhone(x.phone) === phoneN)) &&
+    (area === 'cafe' ? Number(x.guests) === guests : String(x.service || '').toLowerCase() === service.toLowerCase())
+  );
+  if (duplicate) throw new HttpError(409, 'You already have a request for this time. We will confirm it shortly — please call us if you need to change it.');
   const id = uid();
-  const amount = await estimateAmount(area, b);
-  const base = { id, userId: userId || null, area, name: str(b.name), phone: str(b.phone, 30), email: str(b.email, 120).toLowerCase(), date: str(b.date, 10), time: str(b.time, 5), message: str(b.message, 800), status: 'pending', invoiceNumber: makeInvoiceNumber(id), amount, paymentStatus: 'unpaid', paymentMethod: '', paidAt: null, reminderSent: false, feedbackRequestSent: false, source: 'website' };
-  const rec = await db.create('bookings', area === 'cafe' ? { ...base, guests: Math.min(30, Math.max(1, Number(b.guests) || 2)), occasion: str(b.occasion) } : { ...base, service: str(b.service) || 'General Enquiry' });
+  const amount = await estimateAmount(area, b); // never reads b.amount on the public path
+  const base = { id, userId: userId || null, area, name: str(b.name), phone: str(b.phone, 30), email, date, time, message: str(b.message, 800), status: 'pending', invoiceNumber: makeInvoiceNumber(id), amount, paymentStatus: 'unpaid', paymentMethod: '', paidAt: null, reminderSent: false, feedbackRequestSent: false, source: 'website' };
+  const rec = await db.create('bookings', area === 'cafe' ? { ...base, guests, occasion: str(b.occasion) } : { ...base, service });
   bg(mail.send('received', rec)); bg(mail.notifyOwner('New ' + (area === 'cafe' ? 'café reservation' : 'salon booking'), rec));
   return rec;
 }
@@ -90,8 +133,10 @@ async function createPublic(area, b, userId = null) {
 async function createAdmin(body) {
   const f = pick('bookings', body); if (!AREAS.includes(f.area)) throw new HttpError(400, 'Choose salon or café.');
   needContact(f);
+  if (f.time && !isTime(f.time)) throw new HttpError(400, 'Time must be a valid 24-hour time (HH:MM).');
+  if (body.amount !== undefined && body.amount !== '' && !Number.isFinite(Number(body.amount))) throw new HttpError(400, 'Amount must be a number.');
   const id = uid();
-  const amount = f.amount !== undefined ? f.amount : await estimateAmount(f.area, f);
+  const amount = body.amount !== undefined && body.amount !== '' ? toAmount(body.amount) : await estimateAmount(f.area, f);
   const paymentStatus = f.paymentStatus || 'unpaid';
   const rec = await db.create('bookings', { id, status: 'pending', invoiceNumber: makeInvoiceNumber(id), amount, paymentStatus, paymentMethod: f.paymentMethod || '', paidAt: paymentStatus === 'paid' ? new Date().toISOString() : null, reminderSent: false, feedbackRequestSent: false, source: 'admin', ...f });
   if (rec.email) bg(mail.send('received', rec));
@@ -101,6 +146,9 @@ async function createAdmin(body) {
 async function updateBooking(id, body) {
   const old = await db.find('bookings', id); if (!old) return null;
   const patch = pick('bookings', body);
+  if (patch.time && !isTime(patch.time)) throw new HttpError(400, 'Time must be a valid 24-hour time (HH:MM).');
+  if (body.amount !== undefined && body.amount !== '' && !Number.isFinite(Number(body.amount))) throw new HttpError(400, 'Amount must be a number.');
+  if (patch.amount !== undefined) patch.amount = toAmount(body.amount);
   if (patch.paymentStatus === 'paid' && !old.paidAt) patch.paidAt = new Date().toISOString();
   if (patch.paymentStatus === 'unpaid') patch.paidAt = null;
   const before = old.status, rec = await db.update('bookings', id, patch);
@@ -112,23 +160,41 @@ async function emailAction(id, type, req) {
   const map = { confirmed: 'confirmed', cancelled: 'cancelled', reminder: 'reminder', 'feedback-request': 'feedback-request' };
   if (!map[type]) throw new HttpError(400, 'Invalid email type.');
   if (!r.email) throw new HttpError(400, 'This customer left no email address.');
-  const out = await mail.send(type, r, { url: `${mail.siteUrl(req)}/feedback.html?bookingId=${r.id}` });
+  const out = await mail.send(type, r, { url: `${mail.siteUrl(req)}/feedback.html?bookingId=${encodeURIComponent(r.id)}&token=${feedbackToken(r.id)}` });
   if (type === 'reminder') await db.update('bookings', id, { reminderSent: true });
   if (type === 'feedback-request') await db.update('bookings', id, { feedbackRequestSent: true });
   return out;
 }
-/** "Track my booking" — public lookup by email or phone. Returns only non-sensitive fields. */
-async function lookup(email, phone) {
-  const e = str(email, 120).toLowerCase(), p = str(phone, 30);
-  if (!e && !p) throw new HttpError(400, 'Enter your email or phone number.');
+/**
+ * "Track my booking" — requires the booking id plus the email/phone used on it.
+ * Looking up by email/phone alone would let anyone enumerate a customer's visit
+ * history. The booking id is in the confirmation email, so this still works for
+ * the legitimate customer without an account.
+ */
+async function lookup(bookingId, email, phone) {
+  const id = str(bookingId, 30), e = str(email, 120).toLowerCase(), p = str(phone, 30);
+  if (!id) throw new HttpError(400, 'Enter the booking ID from your confirmation email, plus the email or phone used to book.');
+  if (!e && !p) throw new HttpError(400, 'Enter the email or phone number used to book.');
   if ((e && !isEmail(e)) || (!e && p.replace(/\D/g, '').length < 7)) throw new HttpError(400, 'Enter a valid email or phone number.');
-  const list = await db.list('bookings', b => (e && b.email === e) || (p && b.phone === p));
-  return list.slice(-20).reverse()
-    .map(b => ({ area: b.area, name: String(b.name || '').split(' ')[0], service: b.service, guests: b.guests, date: b.date, time: b.time, status: b.status }));
+  const b = await db.find('bookings', id);
+  const match = b && ((e && String(b.email || '').toLowerCase() === e) || (p && normPhone(b.phone) === normPhone(p)));
+  if (!match) throw new HttpError(404, 'Booking not found. Check the ID and contact details, or call us.');
+  return [{
+    id: b.id,
+    area: b.area,
+    name: String(b.name || '').split(' ')[0],
+    service: b.service,
+    guests: b.guests,
+    date: b.date,
+    time: b.time,
+    status: b.status,
+  }];
 }
 async function joinWaitlist(b) {
   const area = b.area; if (!AREAS.includes(area)) throw new HttpError(400, 'Invalid area.');
   needContact(b); if (!isDate(str(b.date, 10))) throw new HttpError(400, 'Pick a date.');
+  if (b.time && !isTime(str(b.time, 5))) throw new HttpError(400, 'Time must be a valid 24-hour time (HH:MM).');
+  throttleContact('waitlist', str(b.email, 120).toLowerCase() || normPhone(b.phone));
   const rec = await db.create('waitlist', { ...pick('waitlist', b), status: 'waiting' });
   bg(mail.notifyOwner('New waitlist entry', rec)); return rec;
 }
@@ -139,6 +205,7 @@ async function notifyWaitlist(id) {
 async function createMessage(b, area) {
   if (!AREAS.includes(area)) area = 'salon';
   if (!str(b.name) || !isEmail(str(b.email, 120)) || !str(b.message)) throw new HttpError(400, 'Name, a valid email and a message are required.');
+  throttleContact('message', str(b.email, 120).toLowerCase());
   const rec = await db.create('messages', { area, name: str(b.name), email: str(b.email, 120).toLowerCase(), phone: str(b.phone, 30), subject: str(b.subject) || 'General Enquiry', message: str(b.message, 1500), status: 'new' });
   bg(mail.notifyOwner('New message', { ...rec, message: rec.message })); return rec;
 }
@@ -148,10 +215,17 @@ async function replyMessage(id, reply) {
   const out = await mail.send('contact-replied', m, { reply: str(reply, 3000) }); await db.update('messages', id, { status: 'replied', reply: str(reply, 3000) }); return out;
 }
 async function createFeedback(b) {
-  const rating = Number(b.rating), bid = str(b.bookingId, 30);
+  const rating = Number(b.rating), bid = str(b.bookingId, 30), token = str(b.token, 80);
+  if (bid && !verifyFeedbackToken(bid, token)) throw new HttpError(403, 'This feedback link is invalid or has expired.');
   const ref = bid ? await db.find('bookings', bid) : null;
+  if (bid && !ref) throw new HttpError(404, 'Booking not found.');
+  if (ref) {
+    const already = await db.findBy('feedback', f => f.bookingId === ref.id);
+    if (already) throw new HttpError(409, 'Feedback has already been submitted for this booking.');
+  }
   const email = str(b.email, 120).toLowerCase() || (ref && ref.email) || '';
   if (!str(b.name) || !isEmail(email) || !Number.isInteger(rating) || rating < 1 || rating > 5) throw new HttpError(400, 'Name, valid email and a rating of 1–5 are required.');
+  throttleContact('feedback', email);
   return db.create('feedback', { area: ref ? ref.area : (AREAS.includes(b.area) ? b.area : 'salon'), bookingId: ref ? ref.id : null, name: str(b.name), email, rating, comment: str(b.comment, 1000), isFeatured: false });
 }
 async function subscribe(email) {

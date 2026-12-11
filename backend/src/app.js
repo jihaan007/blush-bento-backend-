@@ -11,6 +11,22 @@ app.disable('x-powered-by');
 if (config.trustProxy) app.set('trust proxy', 1); // behind one reverse proxy (Vercel, nginx, Render, Railway, Cloudflare…)
 app.use(security);
 app.use(express.json({ limit: '100kb' }));
+
+// Defence in depth: even if PUBLIC_DIR is misconfigured to the repository root,
+// never serve secrets, source, data, VCS metadata or source maps. Match these
+// segments anywhere in the path, not only at the root (e.g. /backend/.env).
+const SENSITIVE_SEGMENTS = /(^|\/)(?:\.git|\.env(?:\.[^/]*)?|data|src|supabase|scripts|tests|node_modules)(?:\/|$)/i;
+const SENSITIVE_FILES = /(^|\/)(?:package(?:-lock)?\.json|server\.js|dockerfile|docker-compose\.ya?ml)$/i;
+app.use((req, res, next) => {
+  let p = req.path || '/';
+  try { p = decodeURIComponent(p); } catch { /* malformed escape: treat as literal */ }
+  p = p.toLowerCase();
+  if (SENSITIVE_SEGMENTS.test(p) || SENSITIVE_FILES.test(p) || p.endsWith('.map')) {
+    return res.status(404).send('Not found');
+  }
+  next();
+});
+
 app.use('/api', (req, res, next) => { res.set('Cache-Control', 'no-store'); next(); }, routes);
 if (fs.existsSync(config.publicDir)) {
   app.use(express.static(config.publicDir, {

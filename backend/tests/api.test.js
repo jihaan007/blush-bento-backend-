@@ -10,7 +10,7 @@ const { test, before, after } = require('node:test');
 const assert = require('node:assert');
 const app = require('../src/app');
 let srv, B, cookie = '', staff = '';
-const call = (m, p, body, c = cookie) => fetch(B + p, { method: m, headers: { 'Content-Type': 'application/json', ...(c ? { Cookie: c } : {}) }, body: body ? JSON.stringify(body) : undefined });
+const call = (m, p, body, c = cookie) => fetch(B + p, { method: m, headers: { 'Content-Type': 'application/json', Origin: B, ...(c ? { Cookie: c } : {}) }, body: body ? JSON.stringify(body) : undefined });
 const J = async r => r.json();
 const log = () => { try { return fs.readFileSync(path.join(process.env.DATA_DIR, 'outbox.log'), 'utf8'); } catch { return ''; } };
 const wait = ms => new Promise(r => setTimeout(r, ms));
@@ -55,9 +55,10 @@ test('status change emails customer; manual email actions; track lookup', async 
   assert.match(log(), /confirmed/);
   assert.equal((await call('POST', `/api/admin/bookings/${b.id}/email`, { type: 'feedback-request' })).status, 200);
   assert.equal((await call('POST', `/api/admin/bookings/${b.id}/email`, { type: 'bogus' })).status, 400);
-  const t = await J(await call('GET', '/api/bookings/lookup?email=riya@example.com', null, ''));
+  const t = await J(await call('GET', `/api/bookings/lookup?bookingId=${b.id}&email=riya@example.com`, null, ''));
   assert.equal(t.count, 1); assert.equal(t.bookings[0].status, 'confirmed'); assert.equal(t.bookings[0].email, undefined);
-  assert.equal((await call('GET', '/api/bookings/lookup', null, '')).status, 400);
+  assert.equal((await call('GET', '/api/bookings/lookup', null, '')).status, 400, 'booking id is required');
+  assert.equal((await call('GET', `/api/bookings/lookup?bookingId=${b.id}&email=wrong@example.com`, null, '')).status, 404, 'wrong contact must not reveal the booking');
 });
 test('contact message + reply, feedback + featured, stats, summary', async () => {
   assert.equal((await call('POST', '/api/contact', { area: 'cafe', name: 'Sam', email: 'sam@example.com', subject: 'Hi', message: 'Do you do catering?' }, '')).status, 200);
@@ -130,8 +131,10 @@ test('"Both" blackout shows in Salon AND Café lists, blocks both, and overlaps 
 });
 test('invalid phone numbers are rejected; lookup shows first name only', async () => {
   assert.equal((await call('POST', '/api/bookings', { area: 'salon', name: 'X', phone: 'abc', date: future(5) }, '')).status, 400);
-  assert.equal((await call('POST', '/api/bookings', { area: 'salon', name: 'Sana Khan', phone: '9111111111', email: 'sana@example.com', service: 'Hair', date: future(6) }, '')).status, 200);
-  const t = await J(await call('GET', '/api/bookings/lookup?email=sana@example.com', null, ''));
+  const sanaRes = await call('POST', '/api/bookings', { area: 'salon', name: 'Sana Khan', phone: '9111111111', email: 'sana@example.com', service: 'Hair', date: future(6) }, '');
+  assert.equal(sanaRes.status, 200);
+  const sanaBooking = await sanaRes.json();
+  const t = await J(await call('GET', `/api/bookings/lookup?bookingId=${sanaBooking.id}&email=sana@example.com`, null, ''));
   assert.equal(t.bookings[0].name, 'Sana');
   assert.equal((await call('GET', '/api/bookings/lookup?phone=12', null, '')).status, 400);
 });
@@ -141,12 +144,18 @@ test('security headers are set (CSP, nosniff, frame deny)', async () => {
   assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
   assert.equal(r.headers.get('x-frame-options'), 'DENY');
 });
-test('feedback: works from an emailed booking link without exposing the email; honeypot ignored', async () => {
+test('feedback: signed link only, no email exposure, duplicate blocked, honeypot ignored', async () => {
+  const { feedbackToken } = require('../src/utils/sign');
   const b = await J(await call('GET', '/api/admin/bookings?area=salon'));
   const sana = b.find(x => x.email === 'sana@example.com');
-  const info = await J(await call('GET', '/api/feedback/info?bookingId=' + sana.id, null, ''));
+  const token = feedbackToken(sana.id);
+  assert.equal((await call('GET', '/api/feedback/info?bookingId=' + sana.id, null, '')).status, 403, 'unsigned link rejected');
+  assert.equal((await call('GET', '/api/feedback/info?bookingId=' + sana.id + '&token=wrong', null, '')).status, 403);
+  const info = await J(await call('GET', `/api/feedback/info?bookingId=${sana.id}&token=${token}`, null, ''));
   assert.equal(info.email, undefined); assert.equal(info.name, 'Sana');
-  assert.equal((await call('POST', '/api/feedback', { name: 'Sana', rating: 5, bookingId: sana.id }, '')).status, 200);
+  assert.equal((await call('POST', '/api/feedback', { name: 'Sana', rating: 5, bookingId: sana.id }, '')).status, 403, 'submission also needs the signed token');
+  assert.equal((await call('POST', '/api/feedback', { name: 'Sana', rating: 5, bookingId: sana.id, token }, '')).status, 200);
+  assert.equal((await call('POST', '/api/feedback', { name: 'Sana', rating: 5, bookingId: sana.id, token }, '')).status, 409, 'one feedback per booking');
   assert.equal((await call('POST', '/api/feedback', { name: 'Bot', rating: 5, website: 'spam.example' }, '')).status, 200);
   const fb = await J(await call('GET', '/api/admin/feedback?area=salon'));
   assert.equal(fb.filter(f => f.name === 'Sana').length, 1); assert.equal(fb.filter(f => f.name === 'Bot').length, 0);
@@ -256,4 +265,82 @@ test('customer signup, login, booking tracking, payment invoice, and role isolat
   const cancelRes = await fetch(B + `/api/customer/bookings/${bkJson.id}/cancel`, { method: 'POST', headers: { Authorization: 'Bearer ' + suJson.token } });
   assert.equal(cancelRes.status, 200);
   assert.equal((await cancelRes.json()).status, 'cancelled');
+});
+
+test('guest bookings cannot be claimed by matching email or phone alone', async () => {
+  const victimEmail = 'guest-victim@example.com', victimPhone = '9555555555';
+  const made = await call('POST', '/api/bookings', {
+    area: 'salon', name: 'Guest Victim', phone: victimPhone, email: victimEmail,
+    service: 'Hair', date: future(8), time: '11:00',
+  }, '');
+  assert.equal(made.status, 200);
+  const guest = await made.json();
+
+  // Attacker signs up with the victim's unverified email AND phone.
+  const su = await call('POST', '/api/signup', {
+    name: 'Attacker', email: victimEmail, phone: victimPhone, password: 'attacker-pass-1',
+  }, '');
+  assert.equal(su.status, 200);
+  const attacker = await su.json();
+  const auth = { Authorization: 'Bearer ' + attacker.token };
+
+  const list = await J(await fetch(B + '/api/customer/bookings', { headers: auth }));
+  assert.equal(list.some(b => b.id === guest.id), false, 'guest booking must not attach to an unverified account');
+  assert.equal((await fetch(B + `/api/customer/bookings/${guest.id}/invoice`, { headers: auth })).status, 404);
+  assert.equal((await fetch(B + `/api/customer/bookings/${guest.id}/cancel`, { method: 'POST', headers: auth })).status, 404);
+});
+
+test('public booking ignores client-supplied amount and validates time', async () => {
+  const r = await call('POST', '/api/bookings', {
+    area: 'cafe', name: 'Amount Tamper', phone: '9333333333', email: 'tamper@example.com',
+    date: future(7), time: '19:00', guests: 2, amount: 0,
+  }, '');
+  assert.equal(r.status, 200);
+  const all = await J(await call('GET', '/api/admin/bookings?area=cafe'));
+  const tampered = all.find(x => x.email === 'tamper@example.com');
+  assert.ok(tampered, 'booking saved');
+  assert.equal(tampered.amount, 1000, 'price comes from the server-side guest estimate, not the request');
+  assert.equal((await call('POST', '/api/bookings', {
+    area: 'cafe', name: 'Amount Tamper', phone: '9333333333', email: 'tamper@example.com',
+    date: future(7), time: '19:00', guests: 2, amount: 0,
+  }, '')).status, 409, 'double submission is refused');
+  assert.equal((await call('POST', '/api/bookings', {
+    area: 'cafe', name: 'Bad Time', phone: '9333333334', date: future(7), time: '99:99',
+  }, '')).status, 400);
+});
+
+test('staff cannot change money fields or catalog prices', async () => {
+  const all = await J(await call('GET', '/api/admin/bookings?area=salon'));
+  const b = all.find(x => x.status === 'confirmed') || all[0];
+  assert.equal((await call('PATCH', '/api/admin/bookings/' + b.id, { amount: 1 }, staff)).status, 403);
+  assert.equal((await call('PATCH', '/api/admin/bookings/' + b.id, { paymentStatus: 'paid' }, staff)).status, 403);
+  assert.equal((await call('PATCH', '/api/admin/bookings/' + b.id, { status: 'completed' }, staff)).status, 200);
+  const menu = await J(await call('GET', '/api/admin/menu?area=cafe'));
+  assert.equal((await call('PATCH', '/api/admin/menu/' + menu[0].id, { price: 1 }, staff)).status, 403);
+});
+
+test('login throttle is not reset by signup', async () => {
+  const user = 'bruteforce-target';
+  for (let i = 0; i < 9; i++) {
+    assert.equal((await call('POST', '/api/login', { user, pass: 'wrong' }, '')).status, 401);
+  }
+  assert.equal((await call('POST', '/api/signup', {
+    name: 'Reset Attempt', email: `reset-${Date.now()}@example.com`, phone: '9444444444', password: 'reset-pass-1',
+  }, '')).status, 200);
+  assert.equal((await call('POST', '/api/login', { user, pass: 'wrong' }, '')).status, 401);
+  assert.equal((await call('POST', '/api/login', { user, pass: 'wrong' }, '')).status, 429);
+});
+
+test('dotfiles, source, data and package metadata are never served', async () => {
+  for (const p of ['/.env', '/.git/config', '/package.json', '/package-lock.json', '/src/app.js', '/data/db.json', '/Dockerfile', '/server.js', '/backend/.env', '/backend/data/db.json', '/backend/src/app.js', '/node_modules/express/package.json']) {
+    assert.equal((await call('GET', p, null, '')).status, 404, p);
+  }
+});
+
+test('cookie-authenticated writes need a same-origin browser request (CSRF)', async () => {
+  assert.ok(cookie, 'signed-in cookie from the earlier tests');
+  // A cross-site form/script cannot omit Origin/Sec-Fetch-Site in a modern
+  // browser; a bare cookie replay (e.g. from another origin) is refused.
+  assert.equal((await fetch(B + '/api/logout', { method: 'POST', headers: { Cookie: cookie } })).status, 403);
+  assert.equal((await fetch(B + '/api/logout', { method: 'POST', headers: { Cookie: cookie, Origin: B } })).status, 200);
 });

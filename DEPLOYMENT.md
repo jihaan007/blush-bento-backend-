@@ -31,11 +31,18 @@
    - `ADMIN_PASSWORD` (strong password, 10+ characters)
    - `ADMIN_EMAIL` (optional, used for login & admin profile)
    - `PUBLIC_SITE_URL` (your GoDaddy domain, e.g. `https://yourdomain.com` — no trailing slash)
-   - `CORS_ORIGIN` (comma-separated allowed frontend origins, e.g. `https://yourdomain.com,https://www.yourdomain.com`)
+   - `CORS_ORIGIN` (comma-separated allowed frontend origins, e.g. `https://yourdomain.com,https://www.yourdomain.com`) — never `*`
    - `CRON_SECRET` (random secret for Vercel Cron `/api/cron/reminders`)
+   - `FEEDBACK_SECRET` (32+ random characters; signs emailed feedback links. Falls back to `CRON_SECRET` if empty)
    - `SMTP_HOST`, `SMTP_PORT`, `SMTP_USER`, `SMTP_PASS`, `MAIL_FROM`, `OWNER_EMAIL` (for confirmation/reminder emails)
    - `TZ_NAME=Asia/Kolkata`
+   - `COOKIE_SECURE=1` and `TRUST_PROXY=1` when the API is behind Vercel/HTTPS (the Docker image already sets both)
+   - `ALLOW_LEGACY_EMAIL_AUTH=0` (only set `1` for a one-time migration if old profiles have no Supabase id)
 3. Deploy — `backend/vercel.json` routes all API traffic to `backend/api/index.js` and schedules daily booking reminders at `/api/cron/reminders`.
+   Use Redis/Upstash/Vercel KV (or WAF) for rate limits if you expect abuse: the built-in counters are per instance.
+   Customer signup auto-confirms the Supabase account because the admin `createUser` API does not send a
+   confirmation email; bookings are authorized by user id, not by email. If you need verified emails, switch
+   signup to Supabase `signUp()`/invite with **Confirm email** and SMTP configured.
 
 ---
 

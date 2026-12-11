@@ -8,12 +8,18 @@ const cookies = req => Object.fromEntries((req.headers.cookie || '').split(';').
 const extractToken = req => {
   const auth = req.headers.authorization || '';
   if (auth.startsWith('Bearer ')) return auth.slice(7).trim();
-  return cookies(req).sid || '';
+  const c = cookies(req);
+  return c['__Host-sid'] || c.sid || '';
 };
 const secure = req => config.cookieSecure || req.secure;
 const sameSite = req => (secure(req) && config.corsOrigins.length ? 'None' : 'Strict');
-const setCookie = (req, res, sid) => res.append('Set-Cookie', `sid=${sid}; HttpOnly; SameSite=${sameSite(req)}; Path=/; Max-Age=${config.session.ttlMs / 1000}${secure(req) ? '; Secure' : ''}`);
-const clearCookie = (res, req) => res.append('Set-Cookie', `sid=; HttpOnly; SameSite=${req ? sameSite(req) : 'Strict'}; Path=/; Max-Age=0${req && secure(req) ? '; Secure' : ''}`);
+const cookieName = req => (secure(req) ? '__Host-sid' : 'sid');
+const setCookie = (req, res, sid) => res.append('Set-Cookie', `${cookieName(req)}=${sid}; HttpOnly; SameSite=${sameSite(req)}; Path=/; Max-Age=${config.session.ttlMs / 1000}${secure(req) ? '; Secure' : ''}`);
+const clearCookie = (res, req) => {
+  const attrs = `HttpOnly; SameSite=${req ? sameSite(req) : 'Strict'}; Path=/; Max-Age=0${req && secure(req) ? '; Secure' : ''}`;
+  res.append('Set-Cookie', `__Host-sid=; ${attrs}`);
+  res.append('Set-Cookie', `sid=; ${attrs}`);
+};
 
 async function resolveUser(token) {
   if (!token) return null;
@@ -21,7 +27,9 @@ async function resolveUser(token) {
     const { data, error } = await getAdminClient().auth.getUser(token);
     if (error || !data?.user) return null;
     let user = await db.find('users', data.user.id);
-    if (!user && data.user.email) {
+    // Legacy fallback is opt-in only. Matching a profile by email can hand out its
+    // role if a Supabase auth user with a different UUID shares that email.
+    if (!user && config.allowLegacyEmailAuth && data.user.email) {
       const em = data.user.email.toLowerCase();
       user = await db.findBy('users', u => (u.authEmail && u.authEmail.toLowerCase() === em) || (u.email && u.email.toLowerCase() === em));
     }

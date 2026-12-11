@@ -29,7 +29,7 @@ Layered so it can grow: routes → middleware → controllers → services → d
 - **Feedback** with star ratings and a "featured testimonial" flag.
 - **Stats** per area, by day/week/month, with an estimated revenue figure (see `note` in the response for the formula).
 - **Automatic next-day reminder emails** for confirmed bookings (checked every 10 minutes, sent once).
-- **"Track my booking"** public lookup by email or phone.
+- **"Track my booking"** public lookup by booking ID plus the email or phone used to book.
 
 ## Key decisions
 - JSON-file storage suits one shop; only `src/db/` touches the file, so swapping it later is a one-file change.

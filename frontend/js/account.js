@@ -102,7 +102,7 @@
     if (!items.length) {
       listEl.innerHTML = `<div class="empty-card">
         <h3>No ${areaFilter === 'all' ? '' : areaFilter + ' '}appointments yet</h3>
-        <p>Book a salon appointment or café table using your account email or phone number to track it here.</p>
+        <p>Book while signed in and it will appear here automatically. Guest bookings are not attached to an account — call us with your booking ID and we can help.</p>
         <a href="services.html#book" class="btn btn-dark" style="margin-top:16px;">Book Now</a>
       </div>`;
       return;
@@ -275,7 +275,11 @@
         password: f.password.value,
       });
       f.password.value = '';
-      if (j.token) setSession(j.token, j.user);
+      if (j.needsVerification || !j.token || !j.user) {
+        authErr.textContent = j.message || 'Check your email to confirm your account, then sign in.';
+        return;
+      }
+      setSession(j.token, j.user);
       await renderLoggedIn(j.user);
     } catch (err) {
       authErr.textContent = err.message;

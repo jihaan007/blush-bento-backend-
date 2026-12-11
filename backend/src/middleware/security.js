@@ -13,16 +13,23 @@ function isAllowedOrigin(origin, host) {
   const clean = origin.replace(/\/+$/, '');
   if (allowedOrigins.has(clean)) return true;
   try {
-    return new URL(origin).host === host;
+    const u = new URL(origin);
+    // Same host is same-origin. Once the site is HTTPS, an http:// origin on
+    // that host is not: it would be a downgrade/mixed-content request.
+    return u.host === host && (!config.cookieSecure || u.protocol === 'https:');
   } catch {
     return false;
   }
 }
 
 const connectSources = ["'self'", ...(config.supabase.url ? [config.supabase.url] : [])].join(' ');
+const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
+const hasSessionCookie = req => /(?:^|;\s*)(?:__Host-sid|sid)=/.test(req.headers.cookie || '');
+const hasBearer = req => /^Bearer\s+/i.test(req.headers.authorization || '');
+
 const CSP = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline'",                       // pages use small inline scripts/handlers
+  "script-src 'self'",                                       // all scripts are external files (no inline JS)
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com",
   "img-src 'self' data: https://images.unsplash.com",
@@ -55,8 +62,22 @@ module.exports = (req, res, next) => {
     });
   }
   if (req.method === 'OPTIONS') return allowed ? res.status(204).end() : res.status(403).json({ error: 'Bad origin' });
-  if (req.method !== 'GET' && req.method !== 'HEAD' && origin && !allowed) {
+  if (UNSAFE.has(req.method) && origin && !allowed) {
     return res.status(403).json({ error: 'Bad origin' });
+  }
+  // CSRF defence in depth for cookie sessions (SameSite is None when the site
+  // and API are on different origins). Bearer-token callers are not ambiently
+  // authenticated, so they are exempt. Browsers always send Origin or
+  // Sec-Fetch-Site on these requests; a forged cross-site form cannot remove it.
+  if (UNSAFE.has(req.method) && hasSessionCookie(req) && !hasBearer(req)) {
+    const site = req.headers['sec-fetch-site'];
+    let refererAllowed = false;
+    try {
+      if (req.headers.referer) refererAllowed = isAllowedOrigin(new URL(req.headers.referer).origin, req.headers.host);
+    } catch { /* malformed Referer */ }
+    if (!origin && site !== 'same-origin' && site !== 'none' && !refererAllowed) {
+      return res.status(403).json({ error: 'Cross-site request blocked' });
+    }
   }
   next();
 };
