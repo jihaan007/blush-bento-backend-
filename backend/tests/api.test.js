@@ -363,5 +363,26 @@ test('GEO & SEO: llms.txt exists, static HTML menus are pre-rendered, service pa
   assert.match(cafe, /"@type":"Menu"/);
 
   const vcfg = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../frontend/vercel.json'), 'utf8'));
-  assert.ok(vcfg.redirects.some(r => r.permanent === true && r.destination === 'https://blushnbento.com/:path*' && r.has?.some(h => h.type === 'host' && h.value.includes('blushnbento'))));
+  const bcfg = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../vercel.json'), 'utf8'));
+  for (const cfg of [vcfg, bcfg]) {
+    assert.ok(cfg.redirects.some(r => r.permanent === true && r.destination === 'https://blushnbento.com/:path*' && r.has?.some(h => h.type === 'host' && h.value.includes('blushnbento'))));
+  }
+
+  for (const p of ['/account.html', '/admin.html', '/feedback.html']) {
+    const r = await call('GET', p, null, '');
+    assert.equal(r.headers.get('x-robots-tag'), 'noindex, nofollow', p);
+  }
+  assert.equal((await call('GET', '/service-hair.html', null, '')).headers.get('x-robots-tag'), null);
+
+  const wwwRedir = await new Promise((resolve, reject) => {
+    const u = new URL(B);
+    const req = require('http').request({
+      hostname: u.hostname, port: u.port, path: '/service-hair.html?ref=test', method: 'GET',
+      headers: { Host: 'www.blushnbento.com' },
+    }, res => resolve({ status: res.statusCode, location: res.headers.location }));
+    req.on('error', reject);
+    req.end();
+  });
+  assert.equal(wwwRedir.status, 308);
+  assert.equal(wwwRedir.location, 'https://blushnbento.com/service-hair.html?ref=test');
 });

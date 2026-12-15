@@ -11,6 +11,13 @@ app.disable('x-powered-by');
 if (config.trustProxy) app.set('trust proxy', 1); // behind one reverse proxy (Vercel, nginx, Render, Railway, Cloudflare…)
 app.use(security);
 app.use(express.json({ limit: '100kb' }));
+app.use((req, res, next) => {
+  const host = (req.headers.host || '').split(':')[0].toLowerCase();
+  if (host === 'www.blushnbento.com' && (req.method === 'GET' || req.method === 'HEAD')) {
+    return res.redirect(308, `https://blushnbento.com${req.originalUrl || '/'}`);
+  }
+  next();
+});
 
 // Defence in depth: even if PUBLIC_DIR is misconfigured to the repository root,
 // never serve secrets, source, data, VCS metadata or source maps. Match these
@@ -32,6 +39,7 @@ if (fs.existsSync(config.publicDir)) {
   app.use(express.static(config.publicDir, {
     dotfiles: 'ignore', extensions: ['html'],
     setHeaders: (res, p) => {
+      if (/[/\\](?:admin|account|feedback)\.html$/i.test(p)) res.set('X-Robots-Tag', 'noindex, nofollow');
       if (p.endsWith('admin.html')) res.set('Cache-Control', 'no-store');
       else if (/\.(png|jpe?g|webp|svg|ico|mp4|woff2?)$/i.test(p)) res.set('Cache-Control', 'public, max-age=604800');
       else if (/\.(css|js)$/i.test(p)) res.set('Cache-Control', 'public, max-age=3600');
