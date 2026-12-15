@@ -9,6 +9,7 @@
     "dev": "node --watch server.js",
     "test": "node --test",
     "set-domain": "node scripts/set-domain.js",
+    "sync-seo": "node scripts/sync-static-seo.js",
     "migrate-supabase": "node scripts/migrate-to-supabase.js"
   },
   "dependencies": {

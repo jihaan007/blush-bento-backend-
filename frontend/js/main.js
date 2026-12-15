@@ -4,15 +4,15 @@
 // ============================================================
 const apiUrl = p => ((window.BLUSH_CONFIG && window.BLUSH_CONFIG.API_BASE) || '').replace(/\/+$/, '') + p;
 
-// Site loader — premium fixed-duration logo reveal (purely CSS-driven animation;
-// JS just cleans up the element from the DOM once it's finished animating out).
+// Site loader — quick logo reveal (keeps initial LCP responsive)
 (function(){
   const loader = document.querySelector('.site-loader');
   if (!loader) return;
+  const delay = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 250;
   setTimeout(() => {
     loader.classList.add('loaded');
-    setTimeout(() => loader.remove(), 250);
-  }, 1400);
+    setTimeout(() => loader.remove(), 120);
+  }, delay);
 })();
 
 // Header scroll state
@@ -107,11 +107,17 @@ if (salonMenuEl) {
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const cat = salonMenuEl.dataset.salonCat;
   fetch(apiUrl('/api/menu?area=salon')).then(r => r.json()).then(items => {
+    if (!Array.isArray(items) || !items.length) return;
     const inCat = items.filter(m => m.cat === cat);
-    if (!inCat.length) { salonMenuEl.innerHTML = '<p class="empty" style="padding:30px 0;text-align:center;color:var(--soft, #9a9186)">Pricing coming soon — please call us for today\'s rates.</p>'; return; }
+    if (!inCat.length) {
+      if (!salonMenuEl.querySelector('.menu-item')) salonMenuEl.innerHTML = '<p class="empty" style="padding:30px 0;text-align:center;color:var(--soft, #9a9186)">Pricing coming soon — please call us for today\'s rates.</p>';
+      return;
+    }
     const subs = [...new Set(inCat.map(m => m.sub || ''))];
     salonMenuEl.innerHTML = subs.map(sub => `${sub ? `<div class="menu-subhead">${esc(sub)}</div>` : ''}<div class="menu-list">${inCat.filter(m => (m.sub || '') === sub).map(m => `<div class="menu-item"><div><h4>${esc(m.name)}</h4>${m.description ? `<p>${esc(m.description)}</p>` : ''}</div><div class="price">${m.price ? '₹' + m.price.toLocaleString('en-IN') : 'On consultation'}</div></div>`).join('')}</div>`).join('');
-  }).catch(() => { salonMenuEl.innerHTML = '<p class="empty" style="padding:30px 0;text-align:center;color:var(--soft, #9a9186)">Could not load pricing right now — please call us.</p>'; });
+  }).catch(() => {
+    if (!salonMenuEl.querySelector('.menu-item')) salonMenuEl.innerHTML = '<p class="empty" style="padding:30px 0;text-align:center;color:var(--soft, #9a9186)">Could not load pricing right now — please call us.</p>';
+  });
 }
 
 // Café menu — loaded live from the admin panel's data, so edits there show up here.
@@ -121,8 +127,21 @@ if (menuTabsEl && menuPanelsEl) {
   const CAT_LABEL = { mocktails: 'Mocktails & Tea', coffee: 'Coffee & Shakes', food: 'Food', bowls: 'Pasta & Bowls', pizza: 'Pizza', hummus: 'Hummus' };
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const DECO = '<div class="bb-deco" aria-hidden="true"><i class="tl"></i><i class="tr"></i><i class="bl"></i><i class="br"></i></div>';
+  const wireMenuTabs = () => {
+    const tabs = menuTabsEl.querySelectorAll('button');
+    tabs.forEach(tab => tab.addEventListener('click', () => {
+      tabs.forEach(t => t.classList.remove('active')); tab.classList.add('active');
+      menuPanelsEl.querySelectorAll('.menu-panel').forEach(p => p.classList.remove('active'));
+      const target = document.getElementById('panel-' + tab.dataset.tab);
+      if (target) target.classList.add('active');
+    }));
+  };
+  wireMenuTabs();
   fetch(apiUrl('/api/menu')).then(r => r.json()).then(items => {
-    if (!Array.isArray(items) || !items.length) { menuPanelsEl.innerHTML = '<p class="empty" style="padding:40px 0;text-align:center;color:var(--soft)">Menu coming soon — please call us for today\'s offerings.</p>'; return; }
+    if (!Array.isArray(items) || !items.length) {
+      if (!menuPanelsEl.querySelector('.menu-panel')) menuPanelsEl.innerHTML = '<p class="empty" style="padding:40px 0;text-align:center;color:var(--soft)">Menu coming soon — please call us for today\'s offerings.</p>';
+      return;
+    }
     const cats = [...new Set(items.map(i => i.cat))];
     menuTabsEl.innerHTML = cats.map((c, i) => `<button class="${i === 0 ? 'active' : ''}" data-tab="${esc(c)}">${esc(CAT_LABEL[c] || c)}</button>`).join('');
     menuPanelsEl.innerHTML = cats.map((c, i) => {
@@ -131,13 +150,10 @@ if (menuTabsEl && menuPanelsEl) {
       const body = subs.map(sub => `<section class="bb-sec">${sub ? `<h3 class="bb-title">${esc(sub)}.</h3>` : ''}<ul class="bb-list">${inCat.filter(m => (m.sub || '') === sub).map(m => `<li class="bb-item${m.description ? ' has-desc' : ''}"><div class="bb-row"><span class="bb-name">${esc(m.name)}</span><span class="bb-price">${m.price ? esc(m.price) + '/-' : ''}</span></div>${m.description ? `<p class="bb-desc">${esc(m.description)}</p>` : ''}</li>`).join('')}</ul></section>`).join('');
       return `<div class="menu-panel bb-paper${i % 2 ? ' flip' : ''}${i === 0 ? ' active' : ''}" id="panel-${esc(c)}">${DECO}<div class="bb-body">${body}</div></div>`;
     }).join('');
-    const tabs = menuTabsEl.querySelectorAll('button');
-    tabs.forEach(tab => tab.addEventListener('click', () => {
-      tabs.forEach(t => t.classList.remove('active')); tab.classList.add('active');
-      menuPanelsEl.querySelectorAll('.menu-panel').forEach(p => p.classList.remove('active'));
-      document.getElementById('panel-' + tab.dataset.tab).classList.add('active');
-    }));
-  }).catch(() => { menuPanelsEl.innerHTML = '<p class="empty" style="padding:40px 0;text-align:center;color:var(--soft)">Could not load the menu right now — please call us.</p>'; });
+    wireMenuTabs();
+  }).catch(() => {
+    if (!menuPanelsEl.querySelector('.menu-panel')) menuPanelsEl.innerHTML = '<p class="empty" style="padding:40px 0;text-align:center;color:var(--soft)">Could not load the menu right now — please call us.</p>';
+  });
 }
 
 // Gallery filter

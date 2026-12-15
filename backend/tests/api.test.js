@@ -346,3 +346,22 @@ test('cookie-authenticated writes need a same-origin browser request (CSRF)', as
   assert.equal((await fetch(B + '/api/logout', { method: 'POST', headers: { Cookie: cookie } })).status, 403);
   assert.equal((await fetch(B + '/api/logout', { method: 'POST', headers: { Cookie: cookie, Origin: B } })).status, 200);
 });
+
+test('GEO & SEO: llms.txt exists, static HTML menus are pre-rendered, service pages have favicons and JSON-LD', async () => {
+  const llms = await call('GET', '/llms.txt', null, '');
+  assert.equal(llms.status, 200);
+  assert.match(await llms.text(), /# BLUSH Unisex Salon & Bento Brew Café/);
+  assert.equal((await call('GET', '/llms-full.txt', null, '')).status, 200);
+
+  const hair = await (await call('GET', '/service-hair.html', null, '')).text();
+  assert.match(hair, /rel="icon"/);
+  assert.match(hair, /Botox \(Starting Price\)/);
+  assert.match(hair, /"@type":"Service"/);
+
+  const cafe = await (await call('GET', '/cafe.html', null, '')).text();
+  assert.match(cafe, /Espresso \(Hot\/Iced\)/);
+  assert.match(cafe, /"@type":"Menu"/);
+
+  const vcfg = JSON.parse(fs.readFileSync(path.resolve(__dirname, '../../frontend/vercel.json'), 'utf8'));
+  assert.ok(vcfg.redirects.some(r => r.permanent === true && r.destination === 'https://blushnbento.com/:path*' && r.has?.some(h => h.type === 'host' && h.value.includes('blushnbento'))));
+});

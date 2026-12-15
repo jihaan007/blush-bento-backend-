@@ -1,7 +1,26 @@
 User-agent: *
+Allow: /
 Disallow: /admin.html
-Disallow: /api/
+Disallow: /account.html
 Disallow: /feedback.html
+Disallow: /api/
 
-# Replace blushnbento.com with your real domain before launch.
+User-agent: GPTBot
+Allow: /
+
+User-agent: OAI-SearchBot
+Allow: /
+
+User-agent: ChatGPT-User
+Allow: /
+
+User-agent: ClaudeBot
+Allow: /
+
+User-agent: PerplexityBot
+Allow: /
+
+User-agent: Google-Extended
+Allow: /
+
 Sitemap: https://blushnbento.com/sitemap.xml
