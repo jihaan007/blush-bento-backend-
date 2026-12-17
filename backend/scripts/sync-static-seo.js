@@ -354,6 +354,9 @@ const FAVICONS_BLOCK = `<link rel="icon" type="image/x-icon" href="images/favico
 <link rel="icon" type="image/png" sizes="16x16" href="images/favicons/blush-16.png"/>
 <link rel="apple-touch-icon" href="images/favicons/blush-180.png"/>`;
 
+const GOOGLE_TAG_BLOCK = `<script src="js/analytics.js"></script>
+<script async src="https://www.googletagmanager.com/gtm.js?id=GTM-PP384FF4"></script>`;
+
 const META_FIXES = {
   'index.html': {
     title: 'BLUSH Unisex Salon, Makeup Studio & Café | Navsari',
@@ -392,6 +395,22 @@ const META_FIXES = {
 function updateHtmlFile(fileName) {
   const filePath = path.join(FE, fileName);
   let html = fs.readFileSync(filePath, 'utf8');
+
+  // 0. Inject Google Tag (GTM-PP384FF4 / GA4 G-B5W6M9NZ6C) idempotently in top of <head>
+  const replacedTag = replaceBetween(html, 'GOOGLE-TAG', GOOGLE_TAG_BLOCK);
+  if (replacedTag) {
+    html = replacedTag;
+  } else if (/<meta[^>]+name="viewport"[^>]*>/i.test(html)) {
+    html = html.replace(
+      /(<meta[^>]+name="viewport"[^>]*>)/i,
+      `$1\n<!-- GOOGLE-TAG-START -->\n${GOOGLE_TAG_BLOCK}\n<!-- GOOGLE-TAG-END -->`
+    );
+  } else {
+    html = html.replace(
+      /<head>/i,
+      `<head>\n<!-- GOOGLE-TAG-START -->\n${GOOGLE_TAG_BLOCK}\n<!-- GOOGLE-TAG-END -->`
+    );
+  }
 
   // 1. Standardize meta title / description where needed
   if (META_FIXES[fileName]) {

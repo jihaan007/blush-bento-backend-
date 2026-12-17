@@ -22,20 +22,29 @@ function isAllowedOrigin(origin, host) {
   }
 }
 
-const connectSources = ["'self'", ...(config.supabase.url ? [config.supabase.url] : [])].join(' ');
+const connectSources = [
+  "'self'",
+  ...(config.supabase.url ? [config.supabase.url] : []),
+  'https://www.google-analytics.com',
+  'https://*.google-analytics.com',
+  'https://analytics.google.com',
+  'https://*.analytics.google.com',
+  'https://www.googletagmanager.com',
+  'https://*.googletagmanager.com',
+].join(' ');
 const UNSAFE = new Set(['POST', 'PUT', 'PATCH', 'DELETE']);
 const hasSessionCookie = req => /(?:^|;\s*)(?:__Host-sid|sid)=/.test(req.headers.cookie || '');
 const hasBearer = req => /^Bearer\s+/i.test(req.headers.authorization || '');
 
 const CSP = [
   "default-src 'self'",
-  "script-src 'self'",                                       // all scripts are external files (no inline JS)
+  "script-src 'self' https://www.googletagmanager.com",       // all site scripts are external files (no inline JS)
   "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
   "font-src 'self' https://fonts.gstatic.com",
-  "img-src 'self' data: https://images.unsplash.com",
+  "img-src 'self' data: https://images.unsplash.com https://www.googletagmanager.com https://www.google-analytics.com https://*.google-analytics.com https://analytics.google.com https://*.analytics.google.com",
   "media-src 'self'",
   `connect-src ${connectSources}`,
-  "frame-src https://www.google.com",                         // contact-page map
+  "frame-src https://www.google.com https://www.googletagmanager.com", // contact-page map + GTM tag helpers
   "object-src 'none'", "base-uri 'self'", "form-action 'self'", "frame-ancestors 'none'",
 ].join('; ');
 

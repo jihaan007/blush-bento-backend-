@@ -142,7 +142,11 @@ test('invalid phone numbers are rejected; lookup shows first name only', async (
 });
 test('security headers are set (CSP, nosniff, frame deny)', async () => {
   const r = await call('GET', '/api/health', null, '');
-  assert.match(r.headers.get('content-security-policy'), /frame-ancestors 'none'/);
+  const csp = r.headers.get('content-security-policy');
+  assert.match(csp, /frame-ancestors 'none'/);
+  assert.match(csp, /script-src 'self' https:\/\/www\.googletagmanager\.com/);
+  assert.doesNotMatch(csp, /script-src[^;]*'unsafe-inline'/);
+  assert.match(csp, /connect-src[^;]*https:\/\/www\.google-analytics\.com/);
   assert.equal(r.headers.get('x-content-type-options'), 'nosniff');
   assert.equal(r.headers.get('x-frame-options'), 'DENY');
 });
@@ -385,4 +389,15 @@ test('GEO & SEO: llms.txt exists, static HTML menus are pre-rendered, service pa
   });
   assert.equal(wwwRedir.status, 308);
   assert.equal(wwwRedir.location, 'https://blushnbento.com/service-hair.html?ref=test');
+
+  const gaScript = await call('GET', '/js/analytics.js', null, '');
+  assert.equal(gaScript.status, 200);
+  assert.match(await gaScript.text(), /gtag\('js',\s*new Date\(\)\)/);
+  for (const p of ['/index.html', '/service-hair.html', '/cafe.html']) {
+    const html = await (await call('GET', p, null, '')).text();
+    assert.match(html, /src="js\/analytics\.js"/, p);
+    assert.match(html, /https:\/\/www\.googletagmanager\.com\/gtm\.js\?id=GTM-PP384FF4/, p);
+  }
+  const admHtml = await (await call('GET', '/admin.html', null, '')).text();
+  assert.doesNotMatch(admHtml, /GTM-PP384FF4/);
 });
