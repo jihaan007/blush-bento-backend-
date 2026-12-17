@@ -29,9 +29,13 @@ Full-stack website, booking/reservation API, customer portal with payment invoic
 
 ```text
 .
-├── .gitignore                        # Ignores node_modules, .env, data/, logs, .vercel
+├── .gitignore                        # Ignores node_modules, .env, data/, logs, .vercel, local-poc
 ├── DEPLOYMENT.md                     # Supabase + Vercel + GoDaddy domain deploy guide
 ├── README.md                         # Project overview, structure, and local setup
+│
+├── docs/                             # Security & SEO/GEO audit reports
+│   ├── SECURITY_REVIEW.md            # Manual security audit & post-fix verification
+│   └── SEO-GEO-AUDIT-REPORT-2026-12-16.md # SEO & GEO audit report and verification
 │
 ├── frontend/                         # Static website (Vercel + GoDaddy domain)
 │   ├── vercel.json                   # Vercel static hosting & security/cache headers
@@ -51,9 +55,11 @@ Full-stack website, booking/reservation API, customer portal with payment invoic
 │   ├── admin.html                    # Staff & Admin dashboard (Salon ⇄ Café)
 │   ├── privacy.html / terms.html     # Legal pages
 │   ├── robots.txt / sitemap.xml      # Search engine files
+│   ├── llms.txt / llms-full.txt      # AI crawler & LLM directory files
 │   ├── css/
 │   │   └── style.css                 # Shared site stylesheet
 │   ├── js/
+│   │   ├── analytics.js              # CSP-safe Google Tag (GTM / GA4) bootstrap
 │   │   ├── config.js                 # Runtime API_BASE configuration
 │   │   ├── main.js                   # Site interactions, menus, booking/waitlist forms
 │   │   ├── account.js                # Customer portal auth, tracking & invoice modal
@@ -72,6 +78,7 @@ Full-stack website, booking/reservation API, customer portal with payment invoic
     │   └── schema.sql                # PostgreSQL tables, indexes & RLS policies
     ├── scripts/
     │   ├── set-domain.js             # Replaces YOUR-DOMAIN.com across frontend/
+    │   ├── sync-static-seo.js        # Pre-renders menus, llms.txt, schema & favicons
     │   └── migrate-to-supabase.js    # Migrates local data/db.json into Supabase
     ├── docs/
     │   ├── API.md                    # Endpoint reference

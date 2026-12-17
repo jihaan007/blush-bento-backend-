@@ -11,6 +11,11 @@ backend/.env.*
 .vercel/
 backend/.vercel/
 frontend/.vercel/
+local-poc/
+poc*.js
+.agents/
+.docs/
+AGENTS.md
 *.log
 *.zip
 .DS_Store
